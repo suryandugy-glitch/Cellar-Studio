@@ -1,0 +1,26 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:04.600
+This demo uses sample CSV files. Open the Cellar Guard product page and choose Try live demo to follow along.
+
+00:00:04.600 --> 00:00:09.800
+Click Run passing sample. The inventory report and finance summary both pass.
+
+00:00:09.800 --> 00:00:15.600
+Click Run breaking sample. Guard blocks the export because the inventory report requires order_id.
+
+00:00:15.600 --> 00:00:21.400
+Click Compare to passing sample. The report shows the added id column and the removed order_id column.
+
+00:00:21.400 --> 00:00:28.000
+Click Apply sample fix. The sample keeps id and restores order_id. Guard runs the check again and both integrations pass.
+
+00:00:28.000 --> 00:00:35.000
+For your own data, open the CSV checker. Enter one required column per line and click Use these rules. You can also import a JSON contract.
+
+00:00:35.000 --> 00:00:40.600
+Choose a CSV file or paste its contents and select Check export. Files are checked locally in your browser.
+
+00:00:40.600 --> 00:00:45.800
+Check the verdict. Select Download report to save a JSON copy of the findings.
+
