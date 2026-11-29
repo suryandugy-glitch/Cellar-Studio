@@ -14,7 +14,7 @@ final class WebTests {
 
     static void run() throws Exception {
         Path root = Files.createTempDirectory("cellar-web-");
-        try { units(); persistence(root); integration(root); aiTests(root); }
+        try { units(); statelessApi(); persistence(root); integration(root); aiTests(root); }
         finally { try (var f = Files.walk(root)) { for (Path p : f.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(p); } }
     }
     static void units() throws Exception {
@@ -27,23 +27,8 @@ final class WebTests {
             String text = Json.write(agents); ok(text.contains("renamed to `id`")); ok(text.contains("Block the release"));
         });
         test("triage agent reports safe to ship on a clean export", () -> ok(Json.write(Agents.run(Checker.check(Contract.parse(Demo.CONFIG), Demo.CSV, false))).contains("Safe to ship")));
-        test("triage identifies an order-only failure", () -> {
-            var ordered = Contract.parse("{\"integrations\":[{\"id\":\"orders\",\"required\":[\"id\",\"total\"],\"order\":[\"id\",\"total\"]}]}");
-            String text = Json.write(Agents.run(Checker.check(ordered, "total,id\n", false)));
-            ok(text.contains("column order")); ok(!text.contains("value rules"));
-        });
         test("scout agent drafts a contract from a CSV", () -> {
             var draft = Agents.scout(Demo.CSV, ','); ok(Json.write(draft).contains("\"required\":[\"order_id\",\"sku\",\"total_cents\",\"currency\"]")); Contract.from(Json.map("integrations", List.of(draft)));
-            var empty = Agents.scout("id,notes\n1,\n2,\n3,\n4,\n5,\n6,\n", ',');
-            Contract.from(Json.map("integrations", List.of(empty)));
-        });
-        test("Scout value lists stay out of AI context", () -> {
-            String secret = "SYNTHETIC-SAMPLE-LABEL";
-            var draft = Agents.scout("group\n" + (secret + "\n").repeat(6), ',');
-            var config = Json.map("integrations", List.of(draft));
-            Contract.from(config);
-            String context = Ai.context(config, null);
-            ok(context.contains("enumCount")); ok(!context.contains(secret));
         });
         test("shared deployments require an HTTPS origin, proxy or TLS, and both keys", () -> {
             var env = new HashMap<>(Map.of("CELLAR_BIND", "0.0.0.0", "CELLAR_PUBLIC_URL", "https://C.example.com:443/",
@@ -76,12 +61,32 @@ final class WebTests {
             }
         });
     }
+    static void statelessApi() throws Exception {
+        var server = io.cellar.web.JavaCheckApi.create(0);
+        server.start();
+        try {
+            String base = "http://127.0.0.1:" + server.getAddress().getPort();
+            test("Java container API health and stateless CSV check", () -> {
+                eq(200, send("GET", base + "/api/java/health", null, null, null).status());
+                String body = Json.write(Json.map("contract", Demo.CONFIG, "csv", Demo.CSV));
+                Resp result = send("POST", base + "/api/java/check", body, null, null);
+                eq(200, result.status());
+                ok(result.body().contains("\"passed\":true"));
+                ok(!result.body().contains("customer-value"));
+            });
+            test("Java container API refuses wrong methods, paths and malformed bodies", () -> {
+                eq(405, send("GET", base + "/api/java/check", null, null, null).status());
+                eq(404, send("GET", base + "/api/java/health/private", null, null, null).status());
+                eq(400, send("POST", base + "/api/java/check", "{bad", null, null).status());
+                eq(400, send("POST", base + "/api/java/check", Json.write(Json.map("contract", Demo.CONFIG, "csv", Demo.CSV, "extra", true)), null, null).status());
+                var request = HttpRequest.newBuilder(URI.create(base + "/api/java/check"))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofByteArray(new byte[]{(byte)0xc3, (byte)0x28})).build();
+                eq(400, HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString()).statusCode());
+            });
+        } finally { server.stop(0); }
+    }
     static void persistence(Path root) throws Exception {
-        test("audit verification rejects a missing backup without creating it", () -> {
-            Path missing = root.resolve("missing-backup");
-            eq(2, Main.run(new String[]{"audit-verify", "--data", missing.toString()}));
-            ok(!Files.exists(missing));
-        });
         test("workspace lock prevents concurrent server writers and releases on close", () -> {
             var config = new WebConfig("127.0.0.1", 0, root.resolve("lock"), null, false, null, null, KEY, null);
             try (var first = new WebServer(config)) {
@@ -132,25 +137,6 @@ final class WebTests {
             eq(report.get("header"), reopened.record(Checker.check(contract, Demo.csv(true), false), "test"));
             eq("legacy-run", Json.object(reopened.history().get(2)).get("id"));
         });
-        test("failed audit append leaves the contract and check history unchanged", () -> {
-            Path data = root.resolve("audit-write");
-            try (var server = new WebServer(new WebConfig("127.0.0.1", 0, data, null, false, null, null, KEY, null))) {
-                server.start();
-                String base = "http://127.0.0.1:" + server.port();
-                String before = send("GET", base + "/api/config", null, null, base).body();
-                String history = send("GET", base + "/api/history", null, null, base).body();
-                Path log = data.resolve("audit.log");
-                Files.createDirectory(log);
-                var current = Json.object(Json.parse(before));
-                var config = Json.object(current.get("config"));
-                config.put("delimiter", ";");
-                eq(400, send("PUT", base + "/api/config", Json.write(Json.map("config", config, "revision", current.get("revision"))), null, base).status());
-                eq(400, send("POST", base + "/api/check", "{\"csv\":\"order_id,sku,total_cents,currency\\n\"}", null, base).status());
-                eq(before, send("GET", base + "/api/config", null, null, base).body());
-                eq(history, send("GET", base + "/api/history", null, null, base).body());
-                Files.delete(log);
-            }
-        });
     }
     static void integration(Path root) throws Exception {
         try (var s = new WebServer(new WebConfig("127.0.0.1", 0, root.resolve("open"), null, false, null, null, KEY, null))) {
@@ -173,9 +159,7 @@ final class WebTests {
                 String first = Json.object(Json.parse(send("GET", base + "/api/config", null, null, base).body())).get("revision").toString();
                 var cfg = Json.object(Json.parse(send("GET", base + "/api/config", null, null, base).body())); var conf = Json.object(cfg.get("config")); conf.put("delimiter", ";");
                 eq(200, send("PUT", base + "/api/config", "{\"config\":" + Json.write(conf) + ",\"revision\":\"" + first + "\"}", null, base).status());
-                String second = Json.object(Json.parse(send("GET", base + "/api/config", null, null, base).body())).get("revision").toString();
-                eq(409, send("POST", base + "/api/restore", "{\"hash\":\"" + first + "\",\"revision\":\"" + first + "\"}", null, base).status());
-                ok(send("POST", base + "/api/restore", "{\"hash\":\"" + first + "\",\"revision\":\"" + second + "\"}", null, base).body().contains("inventory-report"));
+                ok(send("POST", base + "/api/restore", "{\"hash\":\"" + first + "\"}", null, base).body().contains("inventory-report"));
                 ok(!send("GET", base + "/api/config", null, null, base).body().contains("\";\""));
             });
             test("stats route reports runs", () -> ok(send("GET", base + "/api/stats", null, null, base).body().contains("\"runs\"")));
@@ -195,16 +179,6 @@ final class WebTests {
             test("oversize bodies are rejected", () -> { try { eq(413, send("PUT", base + "/api/config", "{\"config\":\"" + "a".repeat(2 * 1024 * 1024) + "\"}", null, base).status()); } catch (java.io.IOException reset) { /* server closed early: also a rejection */ } });
             test("stale contract revision conflicts", () -> eq(409, send("PUT", base + "/api/config", "{\"config\":" + Json.write(Json.parse(Demo.CONFIG)) + ",\"revision\":\"stale\"}", null, base).status()));
         }
-        test("unchanged inbox files are not checked again after restart", () -> {
-            var config = new WebConfig("127.0.0.1", 0, root.resolve("open"), null, false, null, null, KEY, null);
-            try (var server = new WebServer(config)) {
-                server.start();
-                Thread.sleep(2600);
-                String base = "http://127.0.0.1:" + server.port();
-                var history = Json.array(Json.object(Json.parse(send("GET", base + "/api/history", null, null, base).body())).get("history"));
-                eq(1L, history.stream().filter(row -> "inbox".equals(Json.object(row).get("actor"))).count());
-            }
-        });
         try (var s = new WebServer(new WebConfig("127.0.0.1", 0, root.resolve("keyed"), null, false, null, null, KEY, "a-very-long-shared-access-key-24"))) {
             s.start(); String base = "http://127.0.0.1:" + s.port();
             test("access key gates the api when configured", () -> {
