@@ -10,6 +10,8 @@ const footerMarker = '<!-- STUDIO_FOOTER -->';
 const links = '  <link rel="stylesheet" href="./theme-system.css">\n' +
   '  <link rel="stylesheet" href="./studio-maximal.css">\n' +
   '  <link rel="stylesheet" href="./studio-footer.css">\n' +
+  '  <link rel="stylesheet" href="./studio-motion.css">\n' +
+  '  <script src="./studio-motion.js" defer></script>\n' +
   '  <script src="./theme-system.js"></script>\n';
 const consentLinks = '  <link rel="stylesheet" href="./cookie-consent.css">\n' +
   '  <script src="./cookie-consent.js" defer></script>\n';
