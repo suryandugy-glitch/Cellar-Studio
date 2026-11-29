@@ -454,6 +454,33 @@ with sync_playwright() as playwright:
     assistant.get_by_text('Worked example reply.', exact=True).wait_for()
     assert requests[2]['history'] == []
 
+    # A delayed reply from a regular chat must not appear in a new Copilot draft.
+    page.unroute(BASE + 'api/site-assistant')
+    pending = []
+    page.route(BASE + 'api/site-assistant', lambda route: pending.append(route))
+    page.goto(BASE + 'guard-app.html')
+    page.get_by_role('button', name='Load passing example').click()
+    page.get_by_role('heading', name='Ready to ship').wait_for()
+    page.get_by_role('button', name='Ask Cellar', exact=True).click()
+    assistant = page.get_by_role('dialog', name='Cellar AI agents')
+    ask = assistant.get_by_role('button', name='Ask', exact=True)
+    assistant.get_by_label('Your question').fill('What is Cellar Guard?')
+    with page.expect_request(BASE + 'api/site-assistant'):
+        ask.click()
+    assistant.get_by_role('button', name='Close', exact=True).click()
+    page.get_by_role('button', name='Explain findings').click()
+    assert assistant.get_by_label('Your question').input_value().startswith('Explain the issues')
+    with page.expect_request(BASE + 'api/site-assistant') as copilot:
+        ask.click()
+    payload = copilot.value.post_data_json
+    assert payload['agent'] == 'report' and payload['history'] == []
+    assert payload['insight']['kind'] == 'report'
+    pending[0].fulfill(json={'mode': 'ai', 'answer': 'Reply from the earlier chat.', 'sources': []})
+    pending[1].fulfill(json={'mode': 'ai', 'answer': 'Reply for this report.', 'sources': []})
+    assistant.get_by_text('Reply for this report.', exact=True).wait_for()
+    assert assistant.get_by_text('Reply from the earlier chat.', exact=True).count() == 0
+    assert ask.is_enabled()
+
     assert not errors, errors
     print(f'Checked {len(ROUTES)} routes at four widths, privacy choices, enquiry validation and mobile menu.')
     browser.close()
