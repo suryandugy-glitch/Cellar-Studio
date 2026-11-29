@@ -1,4 +1,5 @@
 import { checkCompiledContract, compileContract, draftHeaderContract } from './guard-engine.js';
+import { forecastHeaderMutations } from './guard-breakage-lab.js';
 
 async function read(input, label, limit) {
   if (typeof input === 'string') return input;
@@ -13,7 +14,7 @@ async function read(input, label, limit) {
 }
 
 self.addEventListener('message', async ({ data }) => {
-  const { task, contract, csv, delimiter } = data;
+  const { task, contract, csv, delimiter, header } = data;
   let field = 'csv';
   let details;
   try {
@@ -24,6 +25,10 @@ self.addEventListener('message', async ({ data }) => {
     field = 'contract';
     const source = await read(contract, 'Contract', 1);
     const compiled = compileContract(source);
+    if (task === 'lab') {
+      self.postMessage({ forecast: forecastHeaderMutations(compiled, header) });
+      return;
+    }
     details = {
       source: typeof contract === 'string' ? null : source,
       count: compiled.integrations.length,
