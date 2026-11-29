@@ -17,9 +17,7 @@
   <link rel="stylesheet" href="./neo-bento.css">
   <link rel="stylesheet" href="./guard-demo.css">
   <script type="module" src="./guard-demo.js"></script>
-  <script src="./landing.js" defer></script>
   <script src="./product-shell.js" defer></script>
-  <script src="./minimal-motion.js" defer></script>
 </head>
 <body class="cellar-product">
 <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -47,7 +45,7 @@
     </div>
   </header>
   <main id="main">
-    <section class="hero" aria-labelledby="hero-title">
+    <section class="hero" aria-labelledby="hero-title" data-enter>
       <div class="wrap hero-inner">
         <div class="hero-copy">
           <p class="eyebrow">CSV compatibility checks</p>
@@ -70,12 +68,9 @@
               <defs><linearGradient id="flow-gradient"><stop stop-color="#a78bfa"/><stop offset=".55" stop-color="#22d3ee"/><stop offset="1" stop-color="#34d399"/></linearGradient></defs>
               <path class="pipeline-track" d="M55 43H545"/>
               <path class="pipeline-stream" d="M55 43H545"/>
-              <circle class="data-particle particle-a" r="4" cy="43"><animateMotion dur="3.4s" repeatCount="indefinite" path="M55 43H545"/></circle>
-              <circle class="data-particle particle-b" r="3" cy="43"><animateMotion dur="3.4s" begin="-1.15s" repeatCount="indefinite" path="M55 43H545"/></circle>
-              <circle class="data-particle particle-c" r="2.5" cy="43"><animateMotion dur="3.4s" begin="-2.3s" repeatCount="indefinite" path="M55 43H545"/></circle>
             </svg>
             <div class="pipeline-stages"><span><i>01</i> CSV</span><span><i>02</i> CONTRACT</span><span><i>03</i> AGENTS</span><span><i>04</i> RELEASE</span></div>
-            <span class="pipeline-live"><i></i> CHECK STREAM</span>
+            <span class="pipeline-caption">CSV TO RELEASE</span>
           </div>
           <div class="preview-content">
             <div class="preview-diff" aria-label="Export header comparison">

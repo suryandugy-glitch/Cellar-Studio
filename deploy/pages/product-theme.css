@@ -64,8 +64,7 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
 .pipeline-stream { stroke:#b8f17e; filter: none; }
 .data-particle, .particle-b, .particle-c { fill:#b8f17e; filter:none; }
 .pipeline-stages i { background:#1c3023; border-color:#739568; color:#d1ffc0; animation:none; box-shadow:none; }
-.pipeline-live { color:#93a99a; }
-.cursor-aura { display:none; }
+.pipeline-caption { color:#93a99a; }
 .step, .feature-card { border-radius: 8px; border-color: #314337; background: #111d17; box-shadow:none; }
 .step:hover, .feature-card:hover { border-color:#86ac79; transform:translateY(-2px); }
 .step:not(:last-child)::after { background:#6c9069; box-shadow:none; }
@@ -201,7 +200,7 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
   .pipeline-stages { font-size:.49rem; }
 }
 @media(prefers-reduced-motion:reduce) {
-  .release-preview, .release-preview *, .pipeline-graphic *, .reveal-ready { animation:none!important; transform:none!important; }
+  .release-preview, .release-preview *, .pipeline-graphic * { animation:none!important; transform:none!important; }
 }
 
 /* Cellar industrial brutalism: exposed structure, hard edges, mechanical emphasis. */

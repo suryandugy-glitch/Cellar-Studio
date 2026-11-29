@@ -356,7 +356,6 @@ body.studio-detail {
 
 /* 03 / Cellar Guard: light-first documentation and inspectable tool surfaces. */
 body.cellar-product { --mint:var(--neo-yellow);--teal:var(--neo-yellow);--teal-dark:#ffe89b; }
-.cellar-product .cursor-aura { display:none; }
 .cellar-product .site-header { border-bottom:3px solid var(--neo-yellow); }
 .cellar-product .hero h1 { font-size:clamp(2.8rem,5vw,5.8rem);line-height:1.01; }
 .cellar-product .hero h1 > span,.cellar-product .hero h1 > span .minimal-word { color:var(--neo-yellow); }
