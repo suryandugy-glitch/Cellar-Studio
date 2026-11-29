@@ -1,0 +1,35 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "frontend": {
+      "root": ".",
+      "framework": null,
+      "installCommand": "npm ci",
+      "buildCommand": "node deploy/build-vercel.mjs",
+      "outputDirectory": "build/vercel",
+      "functions": {
+        "api/site-assistant.mjs": {
+          "includeFiles": "build/vercel/assistant-index.json",
+          "maxDuration": 15
+        }
+      }
+    },
+    "java-api": {
+      "root": ".",
+      "runtime": "container",
+      "entrypoint": "Dockerfile.java-api"
+    }
+  },
+  "rewrites": [
+    { "source": "/api/java/(.*)", "destination": { "service": "java-api" } },
+    { "source": "/(.*)", "destination": { "service": "frontend" } }
+  ],
+  "redirects": [
+    {
+      "source": "/",
+      "has": [{ "type": "host", "value": "cellar-studio-hq.vercel.app" }],
+      "destination": "https://cellar-csv.vercel.app/",
+      "permanent": false
+    }
+  ]
+}
