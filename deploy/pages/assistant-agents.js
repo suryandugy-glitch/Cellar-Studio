@@ -31,6 +31,16 @@ export const AGENTS = Object.freeze({
       ['Read a report', 'Explain the fields in a Cellar Guard compatibility report.'],
     ],
   },
+  lab: {
+    label: 'Breakage Lab reviewer',
+    description: 'Prioritize contract blind spots from synthetic header probes.',
+    focus: 'Analyze only declared-contract signals from synthetic header changes. Prioritize unobserved changes as potential blind spots, explain tradeoffs, and propose tests. Do not imply that the probes accessed actual downstream software or predict future failures with certainty.',
+    prompts: [
+      ['Identify blind spots', 'Which header changes can pass contract rules unnoticed, and how can I catch them?'],
+      ['Make import rules safer', 'When should I configure required, allowed, and order constraints for CSV imports?'],
+      ['Plan a migration', 'How should I safely coordinate a CSV header rename with downstream consumers?'],
+    ],
+  },
   developer: {
     label: 'Developer guide',
     description: 'Integrate Java checks, CLI and pull-request workflows.',

@@ -63,7 +63,7 @@ for (const page of ['walkthrough.html', 'guide.html', 'manual.html', 'workplace.
 const assets = [
   { source: 'cellar.json', name: 'samples/contract.json' },
   ...['account.css', 'account.js', 'account-client.js', 'account-menu.css', 'account-menu.js'].map(name => ({ source: site + '/' + name, name })),
-  ...['assistant-agents.js'].map(name => ({ source: site + '/' + name, name })),
+  ...['assistant-agents.js', 'assistant-insights.js'].map(name => ({ source: site + '/' + name, name })),
   ...['studio-motion.css'].map(name => ({ source: site + '/' + name, name })),
   ...['site-assistant.css', 'site-assistant.js', 'assistant-search.js', 'studio-maximal.css', 'guard-demo.css', 'guard-demo.js', 'guard-app.css', 'guard-app.js', 'guard-worker.js', 'guard-engine.js', 'guard-breakage-lab.js', 'theme-system.css', 'theme-system.js', 'theme-studio.css', 'theme-studio.js', 'studio-footer.css', 'cookie-consent.css', 'cookie-consent.js', 'landing.css', 'product-theme.css', 'product-shell.js', 'detail-shell.css', 'detail-shell.js', 'explore-base.css', 'minimal-brutal.css', 'neo-bento.css', 'studio-vision.css', 'company-pages.css', 'company-pages.js', 'manual.css', 'enquiry-form.js', 'verification-schematic.svg', 'walkthrough.js', 'guide.js', 'trace-grid.svg', 'studio.css', 'studio-brutalist.css', 'studio.js'].map(name => ({ source: site + '/' + name, name })),
   ...['app.css', 'app.js', 'logo.svg'].map(name => ({ source: web + '/' + name, name })),

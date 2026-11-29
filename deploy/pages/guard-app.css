@@ -145,6 +145,11 @@ html[data-theme-preference="custom"] .guard-help-actions a:first-child {color:va
   .guard-help-actions a {justify-content:flex-start;flex-wrap:wrap}
 }
 .guard-lab{margin:20px 0 36px}
+.guard-insight-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:12px 0;padding:16px 18px;background:#e5d0ff;border:2px solid #21163d;box-shadow:3px 3px #21163d}
+.guard-insight-actions[hidden]{display:none}
+.guard-insight-actions p{margin:5px 0 0;max-width:60ch}
+.guard-insight-actions strong{font-size:1.1rem}
+.guard-insight-privacy{font-size:.9rem;color:var(--guard-muted)}
 .guard-lab header{min-height:0;color:#21163d;background:#cdeafa}
 .guard-lab header h2{max-width:29ch}
 .guard-lab header p:last-child{max-width:72ch}
@@ -153,6 +158,7 @@ html[data-theme-preference="custom"] .guard-help-actions a:first-child {color:va
 .guard-lab-body>p{max-width:78ch}
 .guard-lab-actions{display:flex;gap:12px;flex-wrap:wrap;margin:18px 0}
 .guard-lab-actions #download-breakage-lab{background:#e5d0ff}
+.guard-lab-actions #ask-ai-about-lab{background:#c2efde}
 #breakage-lab-status{min-height:24px;color:var(--guard-muted);font-weight:750}
 .guard-lab-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:20px 0}
 .guard-lab-summary>div{display:grid;gap:3px;padding:15px;border:2px solid #21163d;color:#21163d;box-shadow:3px 3px #21163d}
