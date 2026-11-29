@@ -1,5 +1,9 @@
 # Cellar Studio Java backend migration
 
+## Deployment decision
+
+Keep Vercel's existing static build, JavaScript browser code, Supabase account API, and site-assistant API unchanged. Java owns the CSV checking engine and optional standalone stateless HTTP service. No production switch to Vercel Services, container runtime, or a new database is authorized by this migration. The Services JSON below is a preview-only proposal, not active configuration.
+
 ## Current safe boundary
 
 The site remains HTML/CSS/JavaScript on Vercel. Its public authentication and assistant routes remain on the existing API handlers. The Cellar Guard Java engine, CLI, and local stateful workspace remain unchanged.
