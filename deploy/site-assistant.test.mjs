@@ -53,6 +53,8 @@ test('API rejects unrelated origins and oversized or blank questions', async () 
 
 test('the model gets bounded chat context and public passages and only verified page links reach the user', async t => {
   const token = process.env.VERCEL_OIDC_TOKEN;
+  const openRouterKey = process.env.OPENROUTER_API_KEY;
+  delete process.env.OPENROUTER_API_KEY;
   const contextKey = Symbol.for('@vercel/request-context');
   const priorContext = globalThis[contextKey];
   process.env.VERCEL_OIDC_TOKEN = 'old-test-token';
@@ -61,6 +63,8 @@ test('the model gets bounded chat context and public passages and only verified 
   t.after(() => {
     if (token === undefined) delete process.env.VERCEL_OIDC_TOKEN;
     else process.env.VERCEL_OIDC_TOKEN = token;
+    if (openRouterKey === undefined) delete process.env.OPENROUTER_API_KEY;
+    else process.env.OPENROUTER_API_KEY = openRouterKey;
     globalThis.fetch = originalFetch;
     if (priorContext === undefined) delete globalThis[contextKey];
     else globalThis[contextKey] = priorContext;
@@ -116,6 +120,38 @@ test('the model gets bounded chat context and public passages and only verified 
   const fallback = await (await POST(request({ question: 'How do I contact support?' }))).json();
   assert.equal(fallback.mode, 'guide');
   assert.equal(fallback.sources[0].page, 'contact.html');
+});
+
+test('the configured OpenRouter key uses free structured replies and preserves the site guide fallback', async t => {
+  const key = process.env.OPENROUTER_API_KEY;
+  const originalFetch = globalThis.fetch;
+  process.env.OPENROUTER_API_KEY = 'test-openrouter-key';
+  t.after(() => {
+    if (key === undefined) delete process.env.OPENROUTER_API_KEY;
+    else process.env.OPENROUTER_API_KEY = key;
+    globalThis.fetch = originalFetch;
+  });
+
+  globalThis.fetch = async (url, config) => {
+    assert.equal(url, 'https://openrouter.ai/api/v1/chat/completions');
+    assert.equal(config.headers.Authorization, 'Bearer test-openrouter-key');
+    const payload = JSON.parse(config.body);
+    assert.equal(payload.model, 'openrouter/free');
+    assert.equal(payload.provider.require_parameters, true);
+    assert.equal(payload.response_format.type, 'json_schema');
+    assert.equal(payload.messages.at(-1).content, 'How do I contact support?');
+    return completion('Use the enquiry form.', ['contact.html', 'https://example.com']);
+  };
+  const input = request({ question: 'How do I contact support?', page: 'guard-app.html', agent: 'guard' });
+  const unavailable = input.clone();
+  const reply = await (await POST(input)).json();
+  assert.equal(reply.mode, 'ai');
+  assert.deepEqual(reply.sources.map(source => source.page), ['contact.html']);
+
+  globalThis.fetch = async () => new Response(null, { status: 429 });
+  const guide = await (await POST(unavailable)).json();
+  assert.equal(guide.mode, 'guide');
+  assert.equal(guide.sources[0].page, 'contact.html');
 });
 
 function completion(answer, relatedPages) {
