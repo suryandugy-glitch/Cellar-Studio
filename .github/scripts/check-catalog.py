@@ -406,9 +406,10 @@ with sync_playwright() as playwright:
         page.goto(BASE + 'guard-app.html')
         page.route(BASE + 'api/site-assistant', lambda route: route.fulfill(status=503))
         page.get_by_role('button', name='Ask Cellar', exact=True).click()
-        assistant = page.get_by_role('dialog', name='Ask Cellar')
+        assistant = page.get_by_role('dialog', name='Cellar AI agents')
         assert assistant.is_visible()
-        assistant.get_by_role('button', name='How do I contact support?').click()
+        assistant.get_by_label('Your question').fill('How do I contact support?')
+        assistant.get_by_role('button', name='Ask', exact=True).click()
         assistant.get_by_text('Site guide', exact=True).wait_for()
         assert assistant.locator('a[href$="contact.html"]').first.is_visible()
         assert page.evaluate('document.documentElement.scrollWidth - innerWidth') <= 1
@@ -427,8 +428,8 @@ with sync_playwright() as playwright:
 
     page.set_viewport_size({'width': 320, 'height': 650})
     page.route(BASE + 'api/site-assistant', mock_assistant)
-    page.goto(BASE + 'guard-app.html?ask=1')
-    assistant = page.get_by_role('dialog', name='Ask Cellar')
+    page.goto(BASE + 'guard-app.html?ask=1&agent=general')
+    assistant = page.get_by_role('dialog', name='Cellar AI agents')
     assistant.get_by_role('button', name='Expand').click()
     assert assistant.get_by_role('button', name='Expand').get_attribute('aria-pressed') == 'true'
     layout = assistant.evaluate('''element => ({
@@ -438,7 +439,7 @@ with sync_playwright() as playwright:
             .map(node => [node.className || node.tagName, node.clientWidth, node.scrollWidth]),
     })''')
     assert layout['fits'], layout['overflow']
-    assistant.get_by_role('button', name='Explain a general topic').click()
+    assistant.get_by_role('button', name='Explain a topic').click()
     assistant.get_by_text('Worked example reply.', exact=True).wait_for()
     assistant.get_by_label('Your question').fill('What happens in year three?')
     assistant.get_by_role('button', name='Ask', exact=True).click()
@@ -449,7 +450,7 @@ with sync_playwright() as playwright:
     ]
     assistant.get_by_role('button', name='New chat').click()
     assert assistant.get_by_text('Worked example reply.', exact=True).count() == 0
-    assistant.get_by_role('button', name='Show me a CSV demo').click()
+    assistant.get_by_role('button', name='Explore Cellar').click()
     assistant.get_by_text('Worked example reply.', exact=True).wait_for()
     assert requests[2]['history'] == []
 
