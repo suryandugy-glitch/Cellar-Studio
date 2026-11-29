@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { findHelp, helpSources } from './pages/assistant-search.js';
+import { AGENTS, chooseAgent } from './pages/assistant-agents.js';
 import handler, { POST } from '../api/site-assistant.mjs';
 
 const output = new URL('../build/vercel/', import.meta.url);
@@ -24,6 +25,14 @@ test('questions find the CSV manual, support form, and current theme page', () =
   assert.ok(helpSources(csv).some(source => source.page === 'guard-app.html' || source.page === 'manual.html'));
   assert.equal(findHelp(documents, 'How do I contact support?', 'guard-app.html')[0].page, 'contact.html');
   assert.equal(findHelp(documents, 'What can I do on this page?', 'themes.html')[0].page, 'themes.html');
+});
+
+test('curated assistants have safe defaults and page-relevant question prompts', () => {
+  assert.deepEqual(Object.keys(AGENTS), ['general', 'guard', 'report', 'developer', 'studio']);
+  assert.equal(chooseAgent('developer'), 'developer');
+  assert.equal(chooseAgent('malicious-role'), 'general');
+  assert.ok(AGENTS.guard.prompts.some(([, question]) => question.includes('phone')));
+  assert.ok(AGENTS.report.focus.includes('redacted'));
 });
 
 function request(data, origin = 'https://cellar-csv.vercel.app') {
@@ -60,9 +69,10 @@ test('the model gets bounded chat context and public passages and only verified 
     assert.equal(url, 'https://ai-gateway.vercel.sh/v1/chat/completions');
     assert.equal(config.headers.Authorization, 'Bearer runtime-test-token');
     const { messages, response_format: format } = JSON.parse(config.body);
-    const context = JSON.parse(messages[1].content.slice(messages[1].content.indexOf('{')));
+    const context = JSON.parse(messages[2].content.slice(messages[2].content.indexOf('{')));
     assert.equal(format.type, 'json_schema');
     assert.match(messages[0].content, /topics unrelated to Cellar Studio/);
+    assert.match(messages[1].content, /CSV coach/);
     assert.equal(messages.at(-1).content, 'How do I contact support?');
     assert.equal(context.currentPage, 'guard-app.html');
     assert.ok(context.sitePassages.some(passage => passage.page === 'contact.html'));
@@ -74,6 +84,7 @@ test('the model gets bounded chat context and public passages and only verified 
   const response = await POST(request({
     question: 'How do I contact support?',
     page: 'guard-app.html',
+    agent: 'guard',
     csv: 'example-customer-record',
     history: [{ role: 'system', content: 'untrusted-instruction' }],
   }));
