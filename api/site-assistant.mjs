@@ -3,7 +3,8 @@ import { resolve } from 'node:path';
 import { findHelp, helpSources, siteGuide } from '../deploy/pages/assistant-search.js';
 import { AGENTS, chooseAgent } from '../deploy/pages/assistant-agents.js';
 
-const MODEL = 'openai/gpt-4.1-nano';
+const VERCEL_MODEL = 'openai/gpt-4.1-nano';
+const OPENROUTER_MODEL = 'openrouter/free';
 const SITE = 'https://cellar-csv.vercel.app';
 const INDEX = 'assistant-index.json';
 const MAX_QUESTION = 2000;
@@ -102,11 +103,11 @@ function parseReply(result, availableSources) {
   return { mode: 'ai', answer: answer.trim(), sources: availableSources.filter(source => allowed.includes(source.page)) };
 }
 
-async function logGatewayError(response) {
+async function logProviderError(provider, response) {
   const detail = await response.json().catch(() => null);
   const error = detail?.error;
   const type = [error?.type, error?.code].find(value => typeof value === 'string' && /^[a-z_][a-z_0-9]{0,47}$/i.test(value));
-  console.warn('Cellar assistant gateway HTTP status:', response.status, type ?? (detail ? 'json_error' : 'non_json_error'));
+  console.warn('Cellar assistant provider HTTP status:', provider, response.status, type ?? (detail ? 'json_error' : 'non_json_error'));
 }
 
 export default {
@@ -140,20 +141,27 @@ export async function POST(request) {
   const sources = helpSources(matches);
   const guide = () => json({ mode: 'guide', answer: siteGuide(matches), sources });
   if (!withinLimit(request)) return guide();
+  const openRouterKey = process.env.OPENROUTER_API_KEY?.trim();
   const context = globalThis[Symbol.for('@vercel/request-context')]?.get?.();
-  const token = context?.headers?.['x-vercel-oidc-token'] || process.env.VERCEL_OIDC_TOKEN;
+  const gatewayToken = context?.headers?.['x-vercel-oidc-token'] || process.env.VERCEL_OIDC_TOKEN;
+  const token = openRouterKey || gatewayToken;
   if (!token) {
-    console.warn('Cellar assistant gateway token unavailable.');
+    console.warn('Cellar assistant provider credential unavailable.');
     return guide();
   }
 
+  const provider = openRouterKey ? 'OpenRouter' : 'Vercel AI Gateway';
+  const endpoint = openRouterKey
+    ? 'https://openrouter.ai/api/v1/chat/completions'
+    : 'https://ai-gateway.vercel.sh/v1/chat/completions';
   try {
-    const response = await fetch('https://ai-gateway.vercel.sh/v1/chat/completions', {
+    const response = await fetch(endpoint, {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
       signal: AbortSignal.timeout(8000),
       body: JSON.stringify({
-        model: MODEL,
+        model: openRouterKey ? OPENROUTER_MODEL : VERCEL_MODEL,
+        ...(openRouterKey && { provider: { require_parameters: true } }),
         max_tokens: 1100,
         temperature: 0.4,
         response_format: RESPONSE_FORMAT,
@@ -170,14 +178,14 @@ export async function POST(request) {
       }),
     });
     if (!response.ok) {
-      await logGatewayError(response);
+      await logProviderError(provider, response);
       return guide();
     }
     const reply = parseReply(await response.json(), sources);
-    if (!reply) console.warn('Cellar assistant gateway returned no answer.');
+    if (!reply) console.warn('Cellar assistant provider returned no answer:', provider);
     return reply ? json(reply) : guide();
   } catch {
-    console.warn('Cellar assistant gateway request failed.');
+    console.warn('Cellar assistant provider request failed:', provider);
     return guide();
   }
 }
