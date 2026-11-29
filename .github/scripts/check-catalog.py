@@ -36,6 +36,20 @@ with sync_playwright() as playwright:
             overflow = page.evaluate('document.documentElement.scrollWidth - innerWidth')
             assert overflow <= 1, (width, route, overflow)
 
+    # Arrivals play once. With the device setting enabled, content is present immediately.
+    for route, visual in (('index', '.vision-board'), ('guard', '.pipeline-stream')):
+        page.emulate_media(reduced_motion='no-preference')
+        page.goto(BASE + route + '.html')
+        assert page.locator(visual).evaluate('el => getComputedStyle(el).animationIterationCount') == '1'
+        page.wait_for_function('''() => !document.getAnimations().some(
+          animation => animation instanceof CSSAnimation && animation.animationName.startsWith('studio-')
+        )''')
+        page.emulate_media(reduced_motion='reduce')
+        page.reload()
+        assert page.locator(visual).evaluate('el => getComputedStyle(el).animationName') == 'none'
+        assert page.locator('.hero-copy').evaluate('el => getComputedStyle(el).opacity') == '1'
+    page.emulate_media(reduced_motion='no-preference')
+
     # The product demo runs the checker against sample and edited CSV content.
     page.set_viewport_size({'width': 390, 'height': 780})
     page.goto(BASE + 'products.html')
@@ -242,6 +256,9 @@ with sync_playwright() as playwright:
     saved = page.evaluate("JSON.parse(localStorage.getItem('cellar-studio-custom-theme'))")
     assert saved['name'] == 'My ocean palette' and saved['accent'] == '#087e8b'
     assert saved['style'] == 'minimal'
+    page.goto(BASE + 'index.html')
+    assert page.locator('html').get_attribute('data-theme-motion') == 'reduced'
+    assert page.locator('.vision-board').evaluate('el => getComputedStyle(el).animationName') == 'none'
     page.goto(BASE + 'guard-app.html')
     assert page.locator('html').get_attribute('data-theme-preference') == 'custom'
     assert page.evaluate("getComputedStyle(document.body).getPropertyValue('--guard-violet').trim()") == '#087e8b'

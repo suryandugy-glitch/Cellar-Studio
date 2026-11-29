@@ -1,34 +1,74 @@
-/* Progressive enhancement: content stays visible until the observer opts in. */
+:root {
+  --studio-motion-ease: var(--ease, cubic-bezier(.23, 1, .32, 1));
+  --studio-motion-step: 120ms;
+  --studio-motion-press: 100ms;
+}
+
+/* The page is readable at rest. Only the lead and its supporting visual enter. */
 @media (prefers-reduced-motion: no-preference) {
-  html:not([data-theme-motion="reduced"]) .studio-motion-ready .studio-motion-reveal {
-    opacity: 0;
-    transform: translate3d(0, 26px, 0);
-    transition: opacity .7s ease, transform .7s cubic-bezier(.2,.78,.2,1);
-    transition-delay: var(--studio-motion-delay, 0ms);
+  html:not([data-theme-motion="reduced"]) :is(
+    [data-enter] .hero-copy, .company-hero .company-hero-copy
+  ):not(:focus-within) {
+    animation: studio-intro 240ms var(--studio-motion-ease);
   }
-  html:not([data-theme-motion="reduced"]) .studio-motion-ready .studio-motion-reveal.studio-motion-visible {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
+
+  html:not([data-theme-motion="reduced"]) :is(.vision-board, .release-preview) {
+    animation: studio-visual-in 360ms var(--studio-motion-ease) 50ms backwards;
   }
-  body:is(.company-page,.cellar-home,.cellar-product,.studio-detail) :is(.company-panel,.vision-tile,.feature-card,.step,.policy-card,.product-card) {
-    transition: box-shadow .24s ease, filter .24s ease;
+
+  html:not([data-theme-motion="reduced"]) :is(.site-header, .company-header) a > img[src="./logo.svg"] {
+    animation: studio-mark-in 240ms var(--studio-motion-ease);
+    transition: translate var(--studio-motion-step) var(--studio-motion-ease);
   }
-  @media (hover:hover) and (pointer:fine) {
-    body:is(.company-page,.cellar-home,.cellar-product,.studio-detail) :is(.company-panel,.vision-tile,.feature-card,.step,.policy-card,.product-card):hover {
-      filter: saturate(1.08);
-      box-shadow: 7px 9px 0 var(--studio-violet, #582eb7);
+
+  html:not([data-theme-motion="reduced"]) .pipeline-stream {
+    transform-box: fill-box;
+    transform-origin: left;
+    animation: studio-check-flow 440ms var(--studio-motion-ease) 120ms backwards;
+  }
+
+  html:not([data-theme-motion="reduced"]) body:is(.cellar-home, .cellar-product, .company-page, .studio-detail)
+  :is(a.button, button.button, a.company-button, button.company-button) {
+    transition: translate var(--studio-motion-step) var(--studio-motion-ease),
+      scale var(--studio-motion-step) var(--studio-motion-ease);
+  }
+
+  html:not([data-theme-motion="reduced"]) body:is(.cellar-home, .cellar-product, .company-page, .studio-detail)
+  :is(a.button, button.button, a.company-button, button.company-button):active:not(:disabled, :focus-visible) {
+    translate: 0 1px;
+    scale: .985;
+    transition-duration: var(--studio-motion-press);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    html:not([data-theme-motion="reduced"]) body:is(.cellar-home, .cellar-product, .company-page, .studio-detail)
+    :is(a.button, button.button, a.company-button, button.company-button):hover:not(:active, :disabled, :focus-visible) {
+      translate: 0 -1px;
+      transition-duration: 150ms;
     }
-    body:is(.company-page,.cellar-home,.cellar-product,.studio-detail) :is(.company-button,.button,.company-panel-link,.tile-footer):where(a,button):hover {
+
+    html:not([data-theme-motion="reduced"]) :is(.site-header, .company-header)
+    a:hover:not(:focus-visible) > img[src="./logo.svg"] {
       translate: 0 -2px;
     }
   }
-  body:is(.company-page,.cellar-home,.cellar-product,.studio-detail) :is(.company-button,.button,.company-panel-link,.tile-footer):where(a,button) {
-    transition: translate .22s ease, box-shadow .22s ease, background-color .22s ease;
-  }
 }
-@media (prefers-reduced-motion: reduce) {
-  .studio-motion-reveal { opacity: 1 !important; transform: none !important; transition: none !important; }
+
+/* Earlier page styles set their own lifts. Keep the same press depth everywhere. */
+body:is(.cellar-home, .cellar-product, .company-page, .studio-detail)
+:is(a.button, button.button, a.company-button, button.company-button):is(:hover, :active, :focus-visible) {
+  transform: none;
 }
-html[data-theme-motion="reduced"] .studio-motion-reveal {
-  opacity: 1 !important; transform: none !important; transition: none !important;
+
+@keyframes studio-intro {
+  from { opacity: .84; transform: translateY(8px); }
+}
+@keyframes studio-visual-in {
+  from { transform: translateY(6px); }
+}
+@keyframes studio-mark-in {
+  from { opacity: .72; transform: scale(.96); }
+}
+@keyframes studio-check-flow {
+  from { opacity: .3; transform: scaleX(.12); }
 }
