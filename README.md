@@ -5,18 +5,9 @@
 <p align="center"><strong>We build what comes next.</strong></p>
 <p align="center">An independent software studio building useful developer tools. Our first product is Cellar Guard; more are coming soon.</p>
 
-## Cellar Studio repositories
+## Source repository
 
-Cellar Studio uses four major repositories, grouped by responsibility. The original repository is preserved during the staged migration so the existing website and release downloads keep working.
-
-| Repository | Responsibility | Current status |
-| --- | --- | --- |
-| **[Cellar-Studio](https://github.com/suryandugy-glitch/Cellar-Studio)** | Company headquarters, governance and cross-project information | Current production source and legacy release host during migration |
-| **[Cellar-Frontend](https://github.com/suryandugy-glitch/Cellar-Frontend)** | Website, designs, themes, account screens and browser checker | Source copied and static build tested; production cutover pending |
-| **[Cellar-Backend](https://github.com/suryandugy-glitch/Cellar-Backend)** | Authentication, assistant API and server infrastructure | Source copied and account tests passed; routing cutover pending |
-| **[Cellar-Products](https://github.com/suryandugy-glitch/Cellar-Products)** | All products, beginning with Cellar Guard Java/desktop application | Source copied and Java tests passed; existing releases still hosted here in Cellar-Studio |
-
-See [Repository architecture and migration checklist](docs/REPOSITORY_ARCHITECTURE.md) before changing a production deployment or release URL.
+All Cellar Studio website pages, backend code, products, documentation, tests and release assets are maintained together in this [Cellar-Studio repository](https://github.com/suryandugy-glitch/Cellar-Studio).
 
 <p align="center">
   <a href="https://cellar-csv.vercel.app/">Cellar Studio (Home)</a> ·
