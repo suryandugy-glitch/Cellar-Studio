@@ -18,6 +18,7 @@ self.addEventListener('message', async ({ data }) => {
   const { task, contract, csv, delimiter, header } = data;
   let field = 'csv';
   let details;
+  let review;
   try {
     if (task === 'draft') {
       self.postMessage({ draft: draftHeaderContract(await read(csv, 'CSV', 8), delimiter) });
@@ -40,7 +41,7 @@ self.addEventListener('message', async ({ data }) => {
       source: typeof contract === 'string' ? null : source,
       count: compiled.integrations.length,
     };
-    const review = reviewCompiledContract(compiled);
+    review = reviewCompiledContract(compiled);
     if (task === 'review') {
       self.postMessage({ details, review });
       return;
@@ -53,6 +54,6 @@ self.addEventListener('message', async ({ data }) => {
     const report = checkCompiledContract(compiled, await read(csv, 'CSV', 8));
     self.postMessage({ details, report, review });
   } catch (error) {
-    self.postMessage({ details, field, error: error.message });
+    self.postMessage({ details, review, field, error: error.message });
   }
 });

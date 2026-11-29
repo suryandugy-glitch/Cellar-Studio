@@ -1,5 +1,6 @@
 const MAX_BYTES = 8 * 1024 * 1024;
 const MAX_FINDINGS = 200;
+export const MAX_CSV_FIELD_LENGTH = 65_536;
 const TYPES = new Set(['string', 'integer', 'decimal', 'boolean', 'date', 'datetime']);
 
 function requireInput(condition, message) {
@@ -199,7 +200,7 @@ function parseCsv(text, delimiter, checkRows) {
       } else {
         value += character;
       }
-      requireInput(value.length <= 65_536, 'A CSV field exceeds 65,536 characters.');
+      requireInput(value.length <= MAX_CSV_FIELD_LENGTH, 'A CSV field exceeds 65,536 characters.');
     }
     requireInput(state !== 'quoted', 'Unclosed quote in record ' + number + '.');
     push();
