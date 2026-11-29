@@ -2,6 +2,7 @@
 
 from html.parser import HTMLParser
 from pathlib import Path
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 
@@ -25,7 +26,9 @@ class Audit(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         attributes = dict(attrs)
-        if tag == 'img' and not attributes.get('alt'):
+        # Empty alt="" correctly marks a decorative image; only an absent
+        # attribute is a missing text alternative.
+        if tag == 'img' and 'alt' not in attributes:
             self.images_without_alt += 1
         if tag == 'a':
             self._link_depth += 1
@@ -52,6 +55,10 @@ def fetch(url):
 def main():
     lines = []
     for url in URLS:
+        # Aider follows URLs embedded in prompts. Use local source labels so
+        # the audit does not trigger redundant remote scraping or malformed
+        # links from punctuation adjacent to the URL.
+        label = 'MDN article feed' if url.endswith('rss.xml') else 'Site page ' + (urlsplit(url).path or '/')
         try:
             body = fetch(url)
             if url.endswith('rss.xml'):
@@ -59,14 +66,14 @@ def main():
                 from xml.etree import ElementTree
                 root = ElementTree.fromstring(body)
                 titles = [e.text or '' for e in root.findall('.//item/title')[:5]]
-                lines.append(f'{url}: recent article titles: {titles!r}')
+                lines.append(f'{label}: recent article titles: {titles!r}')
             else:
                 parser = Audit()
                 parser.feed(body)
-                lines.append(f'{url}: {len(body)} characters, {parser.images_without_alt} images missing alt, '
+                lines.append(f'{label}: {len(body)} characters, {parser.images_without_alt} images missing alt, '
                              f'{parser.links_without_text} links without visible/ARIA text')
         except Exception as exc:
-            lines.append(f'{url}: check unavailable ({type(exc).__name__})')
+            lines.append(f'{label}: check unavailable ({type(exc).__name__})')
 
     prompt = '''You maintain the Cellar Studio website. Make AT MOST ONE small, useful,
 tested bug fix, accessibility improvement, or factual copy improvement, using this audit.
