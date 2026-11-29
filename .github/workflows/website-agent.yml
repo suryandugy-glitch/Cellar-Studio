@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 25
     env:
       OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-      AIDER_MODEL: ${{ vars.CELLAR_AGENT_MODEL || 'openrouter/meta-llama/llama-3.3-70b-instruct:free' }}
+      AIDER_MODEL: ${{ vars.CELLAR_AGENT_MODEL || 'openrouter/openrouter/free' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -66,6 +66,9 @@ jobs:
         if: steps.credential.outputs.configured == 'true'
         run: |
           aider --model "$AIDER_MODEL" --yes --no-auto-commits --no-gitignore \
+            --no-check-update --no-show-release-notes \
+            --chat-history-file /tmp/cellar-aider-chat.md \
+            --input-history-file /tmp/cellar-aider-input.history \
             --no-suggest-shell-commands --message-file /tmp/cellar-website-agent-prompt.txt \
             deploy/pages/index.html deploy/pages/products.html deploy/pages/about.html \
             deploy/pages/contact.html deploy/pages/guard-app.html \

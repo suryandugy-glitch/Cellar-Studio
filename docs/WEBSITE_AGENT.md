@@ -15,7 +15,8 @@ The deployed website and existing visitor-facing assistant are not replaced.
    is still required. Do not commit the key.
 2. Optionally set an Actions variable `CELLAR_AGENT_MODEL` to an available Aider
    model identifier, for example `openrouter/<provider>/<model>:free`. The
-   default model can be unavailable or changed by the provider.
+   default is `openrouter/openrouter/free`, OpenRouter's free-model router;
+   model availability and code-editing capability can vary between runs.
 3. In **Settings → Actions → General**, allow workflows to create pull requests
    (if that option is available). Run **Actions → Autonomous website improvement
    Background website health and AI maintenance → Run workflow** to test it.
