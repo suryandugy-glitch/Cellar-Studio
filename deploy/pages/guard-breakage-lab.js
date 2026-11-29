@@ -5,7 +5,7 @@
  * These are declared-contract signals, not a claim that a consumer is safe.
  */
 
-import { diffHeaders, readExportHeader } from './guard-engine.js';
+import { diffHeaders, MAX_CSV_FIELD_LENGTH, readExportHeader } from './guard-engine.js';
 
 function uniqueName(header, stem) {
   const used = new Set(header);
@@ -76,9 +76,9 @@ export function headerProbeCsv(header, delimiter) {
     !header.every(column => typeof column === 'string' && column && !/[\r\n\x00-\x1f\x7f]/.test(column))) {
     throw new Error('A valid CSV header and delimiter are required.');
   }
-  return header.map(column => {
-    const value = column.replaceAll('"', '""');
-    return column.includes(delimiter) || column.includes('"') ? '"' + value + '"' : value;
+  return header.map((column, index) => {
+    const quote = column.includes(delimiter) || column.includes('"') || (index === 0 && column.startsWith('\uFEFF'));
+    return quote ? '"' + column.replaceAll('"', '""') + '"' : column;
   }).join(delimiter) + '\n';
 }
 
@@ -130,9 +130,14 @@ export function forecastHeaderMutations(compiled, header) {
     [reordered[0], reordered[1]] = [reordered[1], reordered[0]];
     add('reordered', 'Reordered columns', 'What if the same fields arrive in a different order?', reordered);
   }
-  const spaced = [...header];
-  spaced[targetIndex] = uniqueName(header, target + ' ');
-  add('whitespace', 'Invisible header drift', 'What if a header gains trailing whitespace?', spaced);
+  const existing = new Set(header);
+  let spacedName = target + ' ';
+  while (spacedName.length <= MAX_CSV_FIELD_LENGTH && existing.has(spacedName)) spacedName += ' ';
+  if (spacedName.length <= MAX_CSV_FIELD_LENGTH) {
+    const spaced = [...header];
+    spaced[targetIndex] = spacedName;
+    add('whitespace', 'Invisible header drift', 'What if a header gains trailing whitespace?', spaced);
+  }
 
   if (header.length < 1000) {
     add('duplicated', 'Duplicate header', 'What if the CSV repeats a header name?', [...header, target], true);

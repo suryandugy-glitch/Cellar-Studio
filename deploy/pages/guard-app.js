@@ -85,9 +85,6 @@ function clearReport() {
   results.hidden = true;
   results.replaceChildren();
   download.disabled = true;
-  reviewSection.hidden = true;
-  reviewSummary.textContent = '';
-  reviewFindings.replaceChildren();
   reportAsk.disabled = true;
   reportInsightActions.hidden = true;
   labRun.disabled = true;
@@ -97,6 +94,12 @@ function clearReport() {
   labResults.hidden = true;
   labStatus.textContent = 'Check an export to enable the lab.';
   clearComparison();
+}
+
+function clearContractReview() {
+  reviewSection.hidden = true;
+  reviewSummary.textContent = '';
+  reviewFindings.replaceChildren();
 }
 
 function setFieldError(key, invalid) {
@@ -110,7 +113,10 @@ function changed(key) {
   clearReport();
   if (key) {
     setFieldError(key, false);
-    if (key === 'contract') saveContract.disabled = true;
+    if (key === 'contract') {
+      saveContract.disabled = true;
+      clearContractReview();
+    }
   }
 }
 
@@ -520,13 +526,17 @@ function startCheck(action, focus = false, rulesToRemember) {
           }
         }
       }
+      if (data.review) showContractReview(data.review, action === 'review' && focus);
       if (data.error) {
+        if (data.field === 'contract') {
+          clearContractReview();
+          saveContract.disabled = true;
+        }
         setFieldError(data.field, true);
         fields[data.field].note.textContent = data.error;
         status.textContent = (data.field === 'contract' ? 'Contract error. ' : 'CSV error. ') + data.error;
         return;
       }
-      if (data.review) showContractReview(data.review, action === 'review' && focus);
       if (action === 'review') {
         status.textContent = 'Contract review ready. These are possible rule gaps, not verified downstream failures.';
         return;

@@ -400,6 +400,25 @@ with sync_playwright() as playwright:
         assert page.locator('html').get_attribute('data-theme') == 'light'
         assert page.evaluate('document.documentElement.scrollWidth - innerWidth') <= 1
 
+    # A CSV input error does not invalidate a separate review of the contract.
+    page.set_viewport_size({'width': 390, 'height': 850})
+    page.goto(BASE + 'guard-app.html')
+    page.get_by_text('Example contract loaded.').wait_for()
+    page.get_by_role('button', name='Review import rules').click()
+    review = page.locator('#contract-review')
+    review.wait_for()
+    page.get_by_label('CSV text', exact=True).fill('order_id,sku,total_cents,currency\nSAMPLE,SKU')
+    assert review.is_visible()
+    page.get_by_role('button', name='Check export').click()
+    page.get_by_text('CSV error. CSV record 2 has a different column count from the header.').wait_for()
+    assert review.is_visible()
+    page.get_by_text('Import or edit JSON', exact=True).click()
+    page.get_by_label('Contract JSON', exact=True).fill('{"integrations":[]}')
+    assert review.is_hidden()
+    page.get_by_role('button', name='Review import rules').click()
+    page.get_by_text('Contract error. Provide 1–100 integrations.', exact=True).wait_for()
+    assert review.is_hidden()
+
     # Compare actual candidate headers in the browser without sharing row values.
     page.set_viewport_size({'width': 390, 'height': 850})
     page.goto(BASE + 'guard-app.html')

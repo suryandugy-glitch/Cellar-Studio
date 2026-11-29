@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { checkExport, draftHeaderContract } from './pages/guard-engine.js';
 import { compareReleaseHeaders, forecastHeaderMutations, headerProbeCsv } from './pages/guard-breakage-lab.js';
-import { compileContract } from './pages/guard-engine.js';
+import { compileContract, readExportHeader } from './pages/guard-engine.js';
 import { reviewCompiledContract } from './pages/guard-contract-review.js';
 
 const contract = readFileSync(new URL('../cellar.json', import.meta.url), 'utf8');
@@ -136,6 +136,19 @@ test('Breakage Lab does not count pre-existing contract failures as newly detect
   assert.deepEqual(forecast.scenarios.find(item => item.kind === 'added').signals, []);
   assert.equal(forecast.scenarios.find(item => item.kind === 'renamed').outcome, 'blocked');
   assert.equal(forecast.scenarios.find(item => item.kind === 'renamed').signals[0].signals.length, 1);
+});
+
+test('whitespace probes only add spaces and preserve leading characters on download', () => {
+  const compiled = compileContract('{"integrations":[{"id":"demo","required":["id"]}]}');
+  const forecast = forecastHeaderMutations(compiled, ['id', 'id ', 'id  ']);
+  const whitespace = forecast.scenarios.find(item => item.kind === 'whitespace');
+  assert.deepEqual(whitespace.header, ['id   ', 'id ', 'id  ']);
+  assert.deepEqual(readExportHeader(compiled, headerProbeCsv(whitespace.header, ',')), whitespace.header);
+
+  const header = ['\uFEFFid', 'sku'];
+  assert.deepEqual(readExportHeader(compiled, headerProbeCsv(header, ',')), header);
+  const fullWidth = 'x'.repeat(65_536);
+  assert.ok(!forecastHeaderMutations(compiled, [fullWidth]).scenarios.some(item => item.kind === 'whitespace'));
 });
 
 test('Breakage Lab downloads only a quoted, header-only probe', () => {
