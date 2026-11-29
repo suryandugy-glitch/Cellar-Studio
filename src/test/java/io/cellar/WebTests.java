@@ -158,8 +158,13 @@ final class WebTests {
             test("contract edits can be restored", () -> {
                 String first = Json.object(Json.parse(send("GET", base + "/api/config", null, null, base).body())).get("revision").toString();
                 var cfg = Json.object(Json.parse(send("GET", base + "/api/config", null, null, base).body())); var conf = Json.object(cfg.get("config")); conf.put("delimiter", ";");
-                eq(200, send("PUT", base + "/api/config", "{\"config\":" + Json.write(conf) + ",\"revision\":\"" + first + "\"}", null, base).status());
-                ok(send("POST", base + "/api/restore", "{\"hash\":\"" + first + "\"}", null, base).body().contains("inventory-report"));
+                Resp saved = send("PUT", base + "/api/config", "{\"config\":" + Json.write(conf) + ",\"revision\":\"" + first + "\"}", null, base);
+                eq(200, saved.status());
+                String current = Json.object(Json.parse(saved.body())).get("revision").toString();
+                eq(409, send("POST", base + "/api/restore", "{\"hash\":\"" + first + "\",\"revision\":\"" + first + "\"}", null, base).status());
+                Resp restored = send("POST", base + "/api/restore", "{\"hash\":\"" + first + "\",\"revision\":\"" + current + "\"}", null, base);
+                eq(200, restored.status());
+                ok(restored.body().contains("inventory-report"));
                 ok(!send("GET", base + "/api/config", null, null, base).body().contains("\";\""));
             });
             test("stats route reports runs", () -> ok(send("GET", base + "/api/stats", null, null, base).body().contains("\"runs\"")));
