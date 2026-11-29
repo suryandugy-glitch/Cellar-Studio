@@ -91,9 +91,14 @@
         <button type="submit" id="run-check" disabled>Check export</button>
         <button type="button" id="cancel-check" hidden>Cancel</button>
         <button type="button" id="download-report" disabled>Download report</button>
+        <button type="button" id="review-contract">Review import rules</button>
         <button type="button" id="clear-inputs">Clear inputs</button>
       </div>
     </form>
+    <section id="contract-review" class="guard-card guard-review" aria-labelledby="contract-review-title" hidden>
+      <header><p class="guard-lab-eyebrow">Contract Doctor · Local analysis</p><h2 id="contract-review-title" tabindex="-1">What your rules catch—and what they might miss.</h2><p>This review identifies potential gaps in declared rules. It does not test real customer software.</p></header>
+      <div class="guard-review-body"><p id="contract-review-summary" role="status"></p><div id="contract-review-findings"></div></div>
+    </section>
     <section id="guard-results" class="guard-results" aria-label="Check results" hidden></section>
     <div class="guard-insight-actions" id="report-insight-actions" hidden>
       <div><strong>Report Copilot</strong><p>Get a fix checklist grounded in your check results. Only diagnostic codes and totals are shared—never CSV rows or field names.</p></div>
@@ -148,6 +153,14 @@
         <details>
           <summary>Why was my export blocked?</summary>
           <p>Open the failing integration to see the column name, record number, and suggested fix. A missing column means the export header differs from what the import rules require.</p>
+        </details>
+        <details>
+          <summary>Does a passing CSV guarantee the import will work?</summary>
+          <p>No. A pass means the export meets the rules you declared. Select Review import rules for a local checklist of common gaps, then verify the actual receiving app. Breakage Lab can probe six possible header changes without using customer rows.</p>
+        </details>
+        <details>
+          <summary>Do AI suggestions upload my CSV?</summary>
+          <p>No CSV rows are sent by Report Copilot or Breakage Lab Reviewer. They attach only counts, issue codes or scenario outcomes. You can review the draft question before sending, and a rules-based local checklist works when the model is unavailable.</p>
         </details>
         <p>For a reply, include your email and the error message. Keep customer records out of the message.</p>
         <div class="guard-help-actions">

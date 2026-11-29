@@ -66,6 +66,8 @@ Use **Remember these rules on this device** to reuse required columns and the de
 
 Use **Validate contract** to check edited JSON without a CSV. To start from a known-good file, open **Create a starter contract from a known-good CSV** and download its header rules.
 
+Select **Review import rules** to run the browser-only Contract Doctor. It reports potential blind spots (such as unrestricted extra columns or missing order constraints), missing owners, and nonblocking integration settings. It does not claim that an actual downstream importer will fail. After a check, **Report Copilot** can explain finding codes, and **Breakage Lab** can simulate synthetic header changes without CSV row values.
+
 The browser reads UTF-8 CSV files up to 8 MiB and contracts up to 1 MiB. Your CSV and contract stay on your device. Use the Java workspace for revisions, history and side-by-side header comparisons, and the CLI for release gates.
 
 ### Ask the website assistant
@@ -195,6 +197,7 @@ Additional contributors support engineering, design, testing, documentation and 
 | Location | Purpose |
 | --- | --- |
 | `src/main/java/io/cellar/` | Java CSV validator, CLI and local web server |
+| `src/main/java/io/cellar/web/JavaCheckApi.java` | Optional stateless Java validation, check and diff endpoints (not connected to production Vercel) |
 | `src/test/` | Java and browser tests |
 | `cellar.json` and `examples/` | Synthetic consumer contracts and sample CSVs |
 | `.github/workflows/guard-pr.yml` | Pull-request CSV compatibility gate |

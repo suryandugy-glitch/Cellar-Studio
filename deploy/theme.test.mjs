@@ -73,10 +73,13 @@ assert.match(guardApp, /id="breakage-lab"/);
 assert.match(guardApp, /id="run-breakage-lab"/);
 assert.match(guardApp, /id="ask-ai-about-report"/);
 assert.match(guardApp, /id="ask-ai-about-lab"/);
-for (const moduleName of ['guard-app.js', 'guard-worker.js', 'guard-breakage-lab.js', 'assistant-insights.js']) {
+assert.match(guardApp, /id="review-contract"/);
+assert.match(guardApp, /id="contract-review"/);
+for (const moduleName of ['guard-app.js', 'guard-worker.js', 'guard-breakage-lab.js', 'guard-contract-review.js', 'assistant-insights.js']) {
   await access(resolve(root, moduleName));
 }
 assert.match(await readFile(resolve(root, 'guard-worker.js'), 'utf8'), /guard-breakage-lab\.js/);
+assert.match(await readFile(resolve(root, 'guard-worker.js'), 'utf8'), /guard-contract-review\.js/);
 const products = await readFile(resolve(root,'products.html'),'utf8');
 assert.match(products, /id="guard"/);
 assert.match(products, /id="coming-soon"/);

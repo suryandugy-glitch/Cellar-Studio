@@ -77,3 +77,17 @@ Example candidate:
 ```
 
 These are **hypotheses based on header names**, not verified semantic renames. The algorithm requires a name similarity of at least 65%, assigns each new header to at most one removed header, and omits candidates if either side has over 100 changed columns. It compares headers only and never uses or includes CSV cell values. Always run `check` and coordinate migrations with affected consumers before releasing.
+
+## Optional stateless Java service
+
+`io.cellar.web.JavaCheckApi` provides a separate Java 21 API for local integration and container-hosted pilots. **It is not currently served by the public Vercel website.** The browser checker runs locally in a Web Worker; it does not upload CSVs to these routes.
+
+| Method | Route | JSON payload | Response |
+|---|---|---|---|
+| GET | `/api/java/health` | none | `{status: "ok", runtime: "java"}` |
+| GET | `/api/java/capabilities` | none | Supported routes, limits and `rowsStored: false` |
+| POST | `/api/java/validate` | `{contract: "<JSON string>"}` | `{valid: true, integrations, requiredColumns, fieldRules, uniqueKeyRules, allowedColumnContracts, orderedColumnContracts, checksRows}` |
+| POST | `/api/java/check` | `{contract: "<JSON string>", csv: "<CSV text>", advisory?: false}` | Java compatibility report |
+| POST | `/api/java/diff` | `{contract: "<JSON string>", before: "<old CSV>", after: "<new CSV>"}` | Header migration report |
+
+Each contract string is limited to 1 MiB, each CSV to 8 MiB, and request bodies to 9 MiB (17 MiB for a diff). Invalid fields, unknown properties and invalid UTF-8 are rejected. Busy requests return `503` and rate-limited requests `429`, with a `Retry-After` hint. This service has no account, session, workspace history, or persistent storage; put an authenticated gateway in front of it before using it as a public hosted API. Prefer synthetic header-only inputs for diff calls. See [Java backend migration](JAVA_BACKEND_MIGRATION.md).

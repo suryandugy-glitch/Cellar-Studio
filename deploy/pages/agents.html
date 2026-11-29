@@ -20,21 +20,22 @@
     <section class="company-hero"><div class="company-wrap company-hero-grid"><div class="company-hero-copy">
       <p class="company-kicker">Cellar Studio / Guided AI</p>
       <h1>Choose the <em>right helper.</em></h1>
-      <p class="company-lede">Five tailored ways to use the existing Ask Cellar assistant. Pick a focus, ask follow-up questions, and get useful next steps with links to relevant public pages.</p>
+      <p class="company-lede">Six tailored ways to use Ask Cellar. Pick a focus, ask follow-up questions, and find the relevant guides. When model access is unavailable, public site guidance and local CSV diagnostics remain usable.</p>
       <div class="company-hero-actions"><a class="company-button" href="./?ask=1">Open general assistant</a><a class="company-button company-button-outline" href="#assistants">Explore roles</a></div>
     </div></div></section>
     <section class="company-section" id="assistants"><div class="company-wrap">
-      <div class="company-section-heading"><p class="company-kicker">AI assistance</p><h2>Focused on <em>your task.</em></h2><p>Each mode uses the same AI service with different guidance and suggested questions.</p></div>
+      <div class="company-section-heading"><p class="company-kicker">AI assistance</p><h2>Focused on <em>your task.</em></h2><p>Each mode uses the same optional model service with different guidance. A reply labelled “Local diagnostic guide” is rules-based, not model-generated.</p></div>
       <div class="company-bento company-bento-two">
         <article class="company-panel company-panel-yellow"><span class="company-panel-label">General</span><h3>General assistant</h3><p>Explore a question or learn a topic with clear explanations and worked examples.</p><a class="company-panel-link" href="./?ask=1&amp;agent=general">Start general chat</a></article>
         <article class="company-panel company-panel-blue"><span class="company-panel-label">Cellar Guard</span><h3>CSV coach</h3><p>Learn import rules, check exports, and use the browser checker on a phone or computer.</p><a class="company-panel-link" href="./?ask=1&amp;agent=guard">Get CSV guidance</a></article>
         <article class="company-panel company-panel-coral"><span class="company-panel-label">Results</span><h3>Report explainer</h3><p>Understand missing columns, warnings, blocked releases, and possible fixes.</p><a class="company-panel-link" href="./?ask=1&amp;agent=report">Explain a report</a></article>
+        <article class="company-panel company-panel-coral"><span class="company-panel-label">Risk review</span><h3>Breakage Lab reviewer</h3><p>Run synthetic header-change probes and discuss unobserved changes. The reviewer cannot verify actual downstream software.</p><a class="company-panel-link" href="./guard-app.html#breakage-lab">Open Breakage Lab</a></article>
         <article class="company-panel company-panel-yellow"><span class="company-panel-label">Development</span><h3>Developer guide</h3><p>Work through Java setup, contract files, CLI checks, and pull-request integrations.</p><a class="company-panel-link" href="./?ask=1&amp;agent=developer">Get developer help</a></article>
         <article class="company-panel company-panel-blue"><span class="company-panel-label">Navigation</span><h3>Studio concierge</h3><p>Find product information, documentation, downloads, policies, and support.</p><a class="company-panel-link" href="./?ask=1&amp;agent=studio">Explore Cellar Studio</a></article>
       </div>
     </div></section>
     <section class="company-callout company-wrap"><p class="company-kicker">Privacy and limitations</p><h2>Helpful, with <em>clear boundaries.</em></h2>
-      <p>These are guidance modes, not autonomous employees. They cannot log in for you, run checks on files they cannot access, or change your account. Never share passwords or customer records in chat. Uploaded CSVs in the browser checker remain in your browser; chatting sends the question and recent chat context to the configured AI service when available.</p>
+      <p>These are guidance modes, not autonomous employees. They cannot log in for you, run checks on files they cannot access, or change your account. Never share passwords or customer records in chat. CSV checks and Contract Doctor stay in your browser; Report Copilot shares only diagnostic codes and counts, and the Breakage Lab reviewer shares scenario types and outcomes after you choose Ask. General chat questions and recent chat context may be sent to the configured model provider. Model availability is not guaranteed.</p>
       <div class="company-link-row"><a class="company-button" href="./privacy.html">Privacy policy</a><a class="company-text-link" href="./manual.html">Cellar Guard manual</a></div>
     </section>
   </main>

@@ -74,11 +74,32 @@ final class WebTests {
                 ok(result.body().contains("\"passed\":true"));
                 ok(!result.body().contains("customer-value"));
             });
+            test("Java stateless API publishes capabilities, validates contracts and diffs headers", () -> {
+                Resp capabilities = send("GET", base + "/api/java/capabilities", null, null, null);
+                eq(200, capabilities.status());
+                ok(capabilities.body().contains("/api/java/diff"));
+                ok(capabilities.body().contains("\"rowsStored\":false"));
+                Resp validated = send("POST", base + "/api/java/validate", Json.write(Json.map("contract", Demo.CONFIG)), null, null);
+                eq(200, validated.status());
+                ok(validated.body().contains("\"valid\":true"));
+                ok(validated.body().contains("\"integrations\":2"));
+                ok(!validated.body().contains("order_id"));
+                Resp compared = send("POST", base + "/api/java/diff", Json.write(Json.map(
+                    "contract", Demo.CONFIG, "before", Demo.CSV, "after", Demo.csv(true))), null, null);
+                eq(200, compared.status());
+                ok(compared.body().contains("\"removed\""));
+                ok(compared.body().contains("order_id"));
+                ok(!compared.body().contains("SECRET-CUSTOMER-ROW"));
+            });
             test("Java container API refuses wrong methods, paths and malformed bodies", () -> {
                 eq(405, send("GET", base + "/api/java/check", null, null, null).status());
+                eq(405, send("GET", base + "/api/java/diff", null, null, null).status());
                 eq(404, send("GET", base + "/api/java/health/private", null, null, null).status());
+                eq(404, send("GET", base + "/api/java/capabilities/extra", null, null, null).status());
                 eq(400, send("POST", base + "/api/java/check", "{bad", null, null).status());
                 eq(400, send("POST", base + "/api/java/check", Json.write(Json.map("contract", Demo.CONFIG, "csv", Demo.CSV, "extra", true)), null, null).status());
+                eq(400, send("POST", base + "/api/java/validate", Json.write(Json.map("contract", Demo.CONFIG, "extra", true)), null, null).status());
+                eq(400, send("POST", base + "/api/java/diff", Json.write(Json.map("contract", Demo.CONFIG, "before", Demo.CSV)), null, null).status());
                 var request = HttpRequest.newBuilder(URI.create(base + "/api/java/check"))
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofByteArray(new byte[]{(byte)0xc3, (byte)0x28})).build();

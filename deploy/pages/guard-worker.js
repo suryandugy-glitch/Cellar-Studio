@@ -1,5 +1,6 @@
 import { checkCompiledContract, compileContract, draftHeaderContract } from './guard-engine.js';
 import { compareReleaseHeaders, forecastHeaderMutations } from './guard-breakage-lab.js';
+import { reviewCompiledContract } from './guard-contract-review.js';
 
 async function read(input, label, limit) {
   if (typeof input === 'string') return input;
@@ -39,13 +40,18 @@ self.addEventListener('message', async ({ data }) => {
       source: typeof contract === 'string' ? null : source,
       count: compiled.integrations.length,
     };
+    const review = reviewCompiledContract(compiled);
+    if (task === 'review') {
+      self.postMessage({ details, review });
+      return;
+    }
     if (task === 'validate') {
-      self.postMessage({ details });
+      self.postMessage({ details, review });
       return;
     }
     field = 'csv';
     const report = checkCompiledContract(compiled, await read(csv, 'CSV', 8));
-    self.postMessage({ details, report });
+    self.postMessage({ details, report, review });
   } catch (error) {
     self.postMessage({ details, field, error: error.message });
   }
