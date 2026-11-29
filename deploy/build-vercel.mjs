@@ -62,6 +62,7 @@ for (const page of ['walkthrough.html', 'guide.html', 'manual.html', 'workplace.
 
 const assets = [
   { source: 'cellar.json', name: 'samples/contract.json' },
+  ...['guard-demo-video.mp4', 'guard-demo-poster.webp', 'guard-demo-captions.vtt'].map(name => ({ source: site + '/' + name, name })),
   ...['account.css', 'account.js', 'account-client.js', 'account-menu.css', 'account-menu.js'].map(name => ({ source: site + '/' + name, name })),
   ...['assistant-agents.js', 'assistant-insights.js'].map(name => ({ source: site + '/' + name, name })),
   ...['studio-motion.css'].map(name => ({ source: site + '/' + name, name })),

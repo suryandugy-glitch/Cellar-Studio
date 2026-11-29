@@ -3,6 +3,17 @@
   scroll-margin-block-start: 5rem;
 }
 .guard-demo .section-head { margin-bottom: 1.5rem; }
+.guard-video video {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 2px solid var(--theme-line);
+  background: #171320;
+  box-shadow: 4px 4px 0 var(--theme-shadow);
+}
+.guard-video-actions { margin-top: 1rem; }
+.guard-video ol { max-width: 76ch; }
+.guard-video li + li { margin-top: .4rem; }
 .guard-demo-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);

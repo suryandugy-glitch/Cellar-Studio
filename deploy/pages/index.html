@@ -53,6 +53,7 @@
           <p class="lede">Check a CSV on your phone or computer. Add the Java checker to your pull-request workflow to catch breaking exports before release.</p>
           <div class="hero-actions">
             <a href="#live-demo" class="button button-primary">Try live demo</a>
+            <a href="#demo-video" class="button button-outline">Watch demo</a>
             <a href="./guard-app.html" class="button button-outline">Check your own CSV</a>
             <a href="https://github.com/suryandugy-glitch/Cellar-Studio/releases/tag/guard-v3.2.0" class="button button-outline">Downloads</a>
           </div>
@@ -86,6 +87,33 @@
           </div>
         </aside>
       </div>
+    </section>
+    <section class="wrap guard-demo guard-video" id="demo-video" aria-labelledby="guard-video-title">
+      <header class="section-head">
+        <h2 id="guard-video-title">Watch a CSV release check</h2>
+        <p>See a sample pass, find the renamed column that blocks a release, and run the checker with your own import rules.</p>
+      </header>
+      <video controls playsinline preload="none" poster="./guard-demo-poster.webp" width="1280" height="800"
+        aria-label="Cellar Guard walkthrough with English captions">
+        <source src="./guard-demo-video.mp4" type="video/mp4">
+        <track kind="captions" src="./guard-demo-captions.vtt" srclang="en" label="English">
+        <p><a href="./guard-demo-video.mp4" download>Download the Cellar Guard walkthrough</a></p>
+      </video>
+      <div class="guard-demo-actions guard-video-actions">
+        <a href="#live-demo" class="button button-primary">Try these steps</a>
+        <a href="./guard-demo-video.mp4" class="button button-outline" download>Download video</a>
+      </div>
+      <details class="guard-demo-rules">
+        <summary>Read the walkthrough</summary>
+        <ol>
+          <li>Select <strong>Run passing sample</strong> to see both sample integrations pass.</li>
+          <li>Select <strong>Run breaking sample</strong>. Guard blocks the export because <code>inventory-report</code> still expects <code>order_id</code>.</li>
+          <li>Select <strong>Compare to passing sample</strong>. The candidate adds <code>id</code> and removes <code>order_id</code>.</li>
+          <li>Select <strong>Apply sample fix</strong>. It keeps both columns for the migration and reruns the check.</li>
+          <li>Open the <a href="./guard-app.html">CSV checker</a>. Enter the required column names and select <strong>Use these rules</strong>, or import a JSON contract.</li>
+          <li>Choose your CSV or paste its text. Read the verdict and select <strong>Download report</strong> to save the findings.</li>
+        </ol>
+      </details>
     </section>
     <section class="wrap guard-demo" id="live-demo" aria-labelledby="guard-demo-title">
       <header class="section-head">
