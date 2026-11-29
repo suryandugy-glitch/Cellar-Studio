@@ -4,10 +4,35 @@ import { test } from 'node:test';
 import { checkExport, draftHeaderContract } from './pages/guard-engine.js';
 import { compareReleaseHeaders, forecastHeaderMutations, headerProbeCsv } from './pages/guard-breakage-lab.js';
 import { compileContract } from './pages/guard-engine.js';
+import { reviewCompiledContract } from './pages/guard-contract-review.js';
 
 const contract = readFileSync(new URL('../cellar.json', import.meta.url), 'utf8');
 const fixture = name => readFileSync(new URL('./pages/samples/' + name, import.meta.url), 'utf8');
 const findings = report => report.results.flatMap(result => result.issues.map(({ code, record }) => [code, record]));
+
+test('Contract Doctor flags undeclared assumptions without reading customer rows', () => {
+  const source = JSON.stringify({ integrations: [{ id: 'customer-import', required: ['secret_customer_field'] }] });
+  const review = reviewCompiledContract(compileContract(source));
+  assert.equal(review.integrations, 1);
+  assert.equal(review.checkRows, false);
+  assert.deepEqual(review.findings.map(item => item.code),
+    ['EXTRA_FIELDS', 'COLUMN_POSITION', 'NO_OWNER', 'NO_VALUE_RULES']);
+  assert.equal(JSON.stringify(review).includes('secret_customer_field'), false);
+  assert.match(review.scope, /Declared contract rules only/);
+});
+
+test('Contract Doctor distinguishes declared safeguards from real-world guarantees', () => {
+  const source = JSON.stringify({ validateRows: true, integrations: [{ id: 'orders', owner: 'Orders team',
+    required: ['id'], allowed: ['id'], order: ['id'], rules: { id: { type: 'integer', notEmpty: true } } }] });
+  const review = reviewCompiledContract(compileContract(source));
+  assert.deepEqual(review.coverage, { withAllowed: 1, withOrder: 1, withOwners: 1, withValueRules: 1 });
+  assert.equal(review.findings.length, 0);
+  assert.equal(review.checkRows, true);
+  const defaultOnly = compileContract(JSON.stringify({ integrations: [{ id: 'defaults', required: ['id'], rules: { id: {} } }] }));
+  assert.ok(reviewCompiledContract(defaultOnly).findings.some(item => item.code === 'NO_VALUE_RULES'));
+  const advisory = compileContract(JSON.stringify({ integrations: [{ id: 'warn', severity: 'warning', required: ['id'] }] }));
+  assert.ok(reviewCompiledContract(advisory).findings.some(item => item.code === 'NONBLOCKING'));
+});
 
 test('browser and Java sample reports agree on verdicts and findings', () => {
   for (const name of ['passing', 'breaking', 'fixed']) {

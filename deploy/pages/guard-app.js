@@ -7,6 +7,10 @@ const results = document.querySelector('#guard-results');
 const run = document.querySelector('#run-check');
 const cancel = document.querySelector('#cancel-check');
 const download = document.querySelector('#download-report');
+const reviewButton = document.querySelector('#review-contract');
+const reviewSection = document.querySelector('#contract-review');
+const reviewSummary = document.querySelector('#contract-review-summary');
+const reviewFindings = document.querySelector('#contract-review-findings');
 const fields = Object.fromEntries(['contract', 'csv'].map(key => [key, {
   file: document.querySelector('#' + key + '-file'),
   text: document.querySelector('#' + key + '-text'),
@@ -55,6 +59,7 @@ function stop() {
   labTask = undefined;
   run.disabled = false;
   validate.disabled = false;
+  reviewButton.disabled = false;
   draft.disabled = false;
   fillRules.disabled = false;
   labRun.disabled = !report;
@@ -80,6 +85,9 @@ function clearReport() {
   results.hidden = true;
   results.replaceChildren();
   download.disabled = true;
+  reviewSection.hidden = true;
+  reviewSummary.textContent = '';
+  reviewFindings.replaceChildren();
   reportAsk.disabled = true;
   reportInsightActions.hidden = true;
   labRun.disabled = true;
@@ -180,6 +188,29 @@ function showReport(report, focus) {
   if (candidateInput()) compareStatus.textContent = 'Candidate ready to compare with the checked export.';
   if (focus) heading.focus();
   return verdict;
+}
+
+function showContractReview(review, focus) {
+  const counts = review.coverage;
+  reviewSummary.textContent = review.integrations + ' integration contracts reviewed · ' + review.findings.length +
+    ' potential gaps · ' + counts.withAllowed + ' restrict extra columns · ' + counts.withOrder +
+    ' restrict order · ' + counts.withOwners + ' have owners · ' + counts.withValueRules +
+    ' have value or row-count rules. Row structure validation enabled: ' + (review.checkRows ? 'yes' : 'no') + '.';
+  reviewFindings.replaceChildren();
+  if (!review.findings.length) {
+    reviewFindings.append(node('p', 'No common contract gaps found. Still test your actual receiving application before release.'));
+  } else {
+    for (const finding of review.findings.slice(0, 24)) {
+      const card = node('article', undefined, 'guard-review-finding');
+      card.append(node('span', finding.integration + ' · ' + finding.code, 'guard-review-code'),
+        node('h3', finding.title), node('p', finding.detail), node('p', 'Suggested review: ' + finding.action));
+      reviewFindings.append(card);
+    }
+    if (review.findings.length > 24) reviewFindings.append(node('p', 'Showing 24 of ' + review.findings.length +
+      ' potential gaps. Review your integration contracts individually for the full list.'));
+  }
+  reviewSection.hidden = false;
+  if (focus) document.querySelector('#contract-review-title').focus();
 }
 
 async function getSample(path) {
@@ -460,11 +491,11 @@ function startCheck(action, focus = false, rulesToRemember) {
     return;
   }
 
-  if (task !== 'draft') {
+  if (task !== 'draft' && task !== 'review') {
     clearReport();
-    setFieldError('contract', false);
   }
-  if (task !== 'validate') setFieldError('csv', false);
+  if (task !== 'draft') setFieldError('contract', false);
+  if (task !== 'validate' && task !== 'review') setFieldError('csv', false);
 
   try {
     const active = new Worker(new URL('./guard-worker.js', import.meta.url), { type: 'module' });
@@ -493,6 +524,11 @@ function startCheck(action, focus = false, rulesToRemember) {
         setFieldError(data.field, true);
         fields[data.field].note.textContent = data.error;
         status.textContent = (data.field === 'contract' ? 'Contract error. ' : 'CSV error. ') + data.error;
+        return;
+      }
+      if (data.review) showContractReview(data.review, action === 'review' && focus);
+      if (action === 'review') {
+        status.textContent = 'Contract review ready. These are possible rule gaps, not verified downstream failures.';
         return;
       }
       if (data.draft) {
@@ -527,10 +563,11 @@ function startCheck(action, focus = false, rulesToRemember) {
       status.textContent = 'The checker could not start. Reload the page and try again.';
     }, { once: true });
     status.textContent = task === 'draft' ? 'Creating starter contract…' :
-      task === 'validate' ? 'Validating contract…' : 'Checking export…';
+      task === 'validate' ? 'Validating contract…' : task === 'review' ? 'Reviewing import rules locally…' : 'Checking export…';
     form.setAttribute('aria-busy', 'true');
     run.disabled = true;
     validate.disabled = true;
+    reviewButton.disabled = true;
     draft.disabled = true;
     fillRules.disabled = true;
     cancel.hidden = false;
@@ -559,6 +596,7 @@ form.addEventListener('submit', event => {
 });
 run.disabled = false;
 validate.addEventListener('click', () => startCheck('validate'));
+reviewButton.addEventListener('click', () => startCheck('review', true));
 draft.addEventListener('click', () => startCheck('draft'));
 fillRules.addEventListener('click', () => startCheck('fill'));
 

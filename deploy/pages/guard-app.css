@@ -145,6 +145,17 @@ html[data-theme-preference="custom"] .guard-help-actions a:first-child {color:va
   .guard-help-actions a {justify-content:flex-start;flex-wrap:wrap}
 }
 .guard-lab{margin:20px 0 36px}
+.guard-review{margin:0 0 28px}
+.guard-review header{min-height:0;color:#21163d;background:#d8f4d4}
+.guard-review header h2{max-width:36ch}
+.guard-review .guard-lab-eyebrow{margin:0 0 8px;font:800 .83rem/1.4 ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase}
+.guard-review-body{padding:0 20px 20px}
+#contract-review-summary{font-weight:750;line-height:1.6;margin:4px 0 16px}
+#contract-review-findings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.guard-review-finding{min-width:0;border:2px solid var(--guard-ink);padding:14px;background:var(--guard-bg)}
+.guard-review-finding h3{margin:8px 0;font-size:1.1rem;line-height:1.25}
+.guard-review-finding p{margin:7px 0;overflow-wrap:anywhere}
+.guard-review-code{font:800 .8rem/1.5 ui-monospace,monospace;color:var(--guard-muted);overflow-wrap:anywhere}
 .guard-insight-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:12px 0;padding:16px 18px;background:#e5d0ff;border:2px solid #21163d;box-shadow:3px 3px #21163d}
 .guard-insight-actions[hidden]{display:none}
 .guard-insight-actions p{margin:5px 0 0;max-width:60ch}
@@ -198,6 +209,7 @@ html[data-theme-preference="custom"] .guard-help-actions a:first-child {color:va
 .guard-lab-disclaimer{font-size:.95rem;color:var(--guard-muted);border-top:1px solid var(--guard-muted);padding-top:13px}
 #breakage-lab{scroll-margin-top:20px}
 @media(max-width:700px){
+  #contract-review-findings{grid-template-columns:1fr}
   .guard-lab-cases{grid-template-columns:1fr}
   .guard-lab-summary{gap:6px}
   .guard-lab-summary>div{padding:10px}
