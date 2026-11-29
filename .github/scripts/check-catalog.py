@@ -389,7 +389,7 @@ with sync_playwright() as playwright:
         page.goto(BASE + 'guard-app.html')
         page.route(BASE + 'api/site-assistant', lambda route: route.fulfill(status=503))
         page.get_by_role('button', name='Ask Cellar', exact=True).click()
-        assistant = page.get_by_role('dialog', name='Ask Cellar')
+        assistant = page.get_by_role('dialog', name='Cellar AI agents')
         assert assistant.is_visible()
         assistant.get_by_role('button', name='How do I contact support?').click()
         assistant.get_by_text('Site guide', exact=True).wait_for()
@@ -411,7 +411,7 @@ with sync_playwright() as playwright:
     page.set_viewport_size({'width': 320, 'height': 650})
     page.route(BASE + 'api/site-assistant', mock_assistant)
     page.goto(BASE + 'guard-app.html?ask=1')
-    assistant = page.get_by_role('dialog', name='Ask Cellar')
+    assistant = page.get_by_role('dialog', name='Cellar AI agents')
     assistant.get_by_role('button', name='Expand').click()
     assert assistant.get_by_role('button', name='Expand').get_attribute('aria-pressed') == 'true'
     layout = assistant.evaluate('''element => ({
