@@ -391,7 +391,8 @@ with sync_playwright() as playwright:
         page.get_by_role('button', name='Ask Cellar', exact=True).click()
         assistant = page.get_by_role('dialog', name='Cellar AI agents')
         assert assistant.is_visible()
-        assistant.get_by_role('button', name='How do I contact support?').click()
+        assistant.get_by_label('Your question').fill('How do I contact Cellar Studio support?')
+        assistant.get_by_role('button', name='Ask', exact=True).click()
         assistant.get_by_text('Site guide', exact=True).wait_for()
         assert assistant.locator('a[href$="contact.html"]').first.is_visible()
         assert page.evaluate('document.documentElement.scrollWidth - innerWidth') <= 1
@@ -421,7 +422,7 @@ with sync_playwright() as playwright:
             .map(node => [node.className || node.tagName, node.clientWidth, node.scrollWidth]),
     })''')
     assert layout['fits'], layout['overflow']
-    assistant.get_by_role('button', name='Explain a general topic').click()
+    assistant.get_by_role('button', name='Start on my phone').click()
     assistant.get_by_text('Worked example reply.', exact=True).wait_for()
     assistant.get_by_label('Your question').fill('What happens in year three?')
     assistant.get_by_role('button', name='Ask', exact=True).click()
@@ -432,7 +433,7 @@ with sync_playwright() as playwright:
     ]
     assistant.get_by_role('button', name='New chat').click()
     assert assistant.get_by_text('Worked example reply.', exact=True).count() == 0
-    assistant.get_by_role('button', name='Show me a CSV demo').click()
+    assistant.get_by_role('button', name='Try a demo').click()
     assistant.get_by_text('Worked example reply.', exact=True).wait_for()
     assert requests[2]['history'] == []
 
