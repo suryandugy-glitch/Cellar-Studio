@@ -48,7 +48,7 @@ if (workspaceOrigin) {
     .replace('<title>', '<meta name="robots" content="noindex">\n  <title>');
   await writeFile(new URL('workspace.html', output), restrictConnections(workspace, workspaceOrigin));
 }
-for (const page of ['walkthrough.html', 'guide.html', 'manual.html', 'workplace.html', 'handbook.html', 'products.html', 'about.html', 'team.html', 'product-status.html', 'security.html', 'contribute.html', 'licenses.html', 'certifications.html', 'privacy.html', 'terms.html', 'policies.html', 'cookie-policy.html', 'refund-policy.html', 'business.html', 'contact.html', 'guard-app.html', 'themes.html', 'signin.html', 'account.html']) {
+for (const page of ['walkthrough.html', 'guide.html', 'manual.html', 'workplace.html', 'handbook.html', 'products.html', 'agents.html', 'about.html', 'team.html', 'product-status.html', 'security.html', 'contribute.html', 'licenses.html', 'certifications.html', 'privacy.html', 'terms.html', 'policies.html', 'cookie-policy.html', 'refund-policy.html', 'business.html', 'contact.html', 'guard-app.html', 'themes.html', 'signin.html', 'account.html']) {
   const html = await readFile(new URL(site + '/' + page, root), 'utf8');
   await writeFile(new URL(page, output), restrictConnections(html));
   if (page === 'guide.html' && !workspaceOrigin) {
@@ -63,6 +63,7 @@ for (const page of ['walkthrough.html', 'guide.html', 'manual.html', 'workplace.
 const assets = [
   { source: 'cellar.json', name: 'samples/contract.json' },
   ...['account.css', 'account.js', 'account-client.js', 'account-menu.css', 'account-menu.js'].map(name => ({ source: site + '/' + name, name })),
+  ...['assistant-agents.js'].map(name => ({ source: site + '/' + name, name })),
   ...['studio-motion.css', 'studio-motion.js'].map(name => ({ source: site + '/' + name, name })),
   ...['site-assistant.css', 'site-assistant.js', 'assistant-search.js', 'studio-maximal.css', 'guard-demo.css', 'guard-demo.js', 'guard-app.css', 'guard-app.js', 'guard-worker.js', 'guard-engine.js', 'theme-system.css', 'theme-system.js', 'theme-studio.css', 'theme-studio.js', 'studio-footer.css', 'cookie-consent.css', 'cookie-consent.js', 'landing.css', 'landing.js', 'product-theme.css', 'product-shell.js', 'detail-shell.css', 'detail-shell.js', 'explore-base.css', 'minimal-brutal.css', 'neo-bento.css', 'minimal-motion.js', 'studio-vision.css', 'studio-vision.js', 'company-pages.css', 'company-pages.js', 'manual.css', 'enquiry-form.js', 'verification-schematic.svg', 'walkthrough.js', 'guide.js', 'trace-grid.svg', 'studio.css', 'studio-brutalist.css', 'studio.js'].map(name => ({ source: site + '/' + name, name })),
   ...['app.css', 'app.js', 'logo.svg'].map(name => ({ source: web + '/' + name, name })),
