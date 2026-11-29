@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { checkExport, draftHeaderContract } from './pages/guard-engine.js';
+import { forecastHeaderMutations, headerProbeCsv } from './pages/guard-breakage-lab.js';
+import { compileContract } from './pages/guard-engine.js';
 
 const contract = readFileSync(new URL('../cellar.json', import.meta.url), 'utf8');
 const fixture = name => readFileSync(new URL('./pages/samples/' + name, import.meta.url), 'utf8');
@@ -59,4 +61,64 @@ test('browser date-time verdict matches Java for a signed four-digit year', () =
   const rule = '{"integrations":[{"id":"calendar","required":["date"],"rules":{"date":{"type":"datetime"}}}]}';
   assert.equal(checkExport(rule, 'date\n+2026-05-01T12:00Z\n').blocking, true);
   assert.equal(checkExport(rule, 'date\n2026-05-01T12:00Z\n').passed, true);
+});
+
+test('Breakage Lab predicts declared consumer signals for synthetic header mutations', () => {
+  const contractSource = JSON.stringify({
+    integrations: [
+      { id: 'orders', required: ['order_id', 'sku'] },
+      { id: 'finance', severity: 'warning', required: ['sku'], allowed: ['order_id', 'sku'], order: ['order_id', 'sku'] }
+    ]
+  });
+  const compiled = compileContract(contractSource);
+  const forecast = forecastHeaderMutations(compiled, ['order_id', 'sku']);
+  assert.equal(forecast.kind, 'header-only-contract-probes');
+  assert.equal(forecast.scenarios.length, 6);
+  assert.equal(forecast.hotspots[0].column, 'sku');
+  assert.deepEqual(forecast.hotspots[0].consumers, ['orders', 'finance']);
+  assert.equal(forecast.scenarios.find(item => item.kind === 'added').outcome, 'warned');
+  assert.equal(forecast.scenarios.find(item => item.kind === 'duplicated').outcome, 'blocked');
+  assert.equal(forecast.scenarios.find(item => item.kind === 'dropped').outcome, 'blocked');
+
+  for (const scenario of forecast.scenarios) {
+    const csv = headerProbeCsv(scenario.header, forecast.delimiter);
+    if (scenario.parserRejected) {
+      assert.throws(() => checkExport(contractSource, csv), /duplicate header/);
+      continue;
+    }
+    const actual = checkExport(contractSource, csv);
+    const predicted = scenario.signals.map(signal => signal.integration).sort();
+    assert.deepEqual(actual.results.filter(item => item.issueCount > 0).map(item => item.integration).sort(), predicted);
+    assert.equal(actual.blocking, scenario.outcome === 'blocked');
+  }
+});
+
+test('Breakage Lab exposes undeclared assumptions without claiming they are safe', () => {
+  const compiled = compileContract('{"integrations":[{"id":"consumer","required":["id","name"]}]}');
+  const forecast = forecastHeaderMutations(compiled, ['id', 'name']);
+  assert.equal(forecast.scenarios.find(item => item.kind === 'added').outcome, 'unobserved');
+  assert.equal(forecast.scenarios.find(item => item.kind === 'reordered').outcome, 'unobserved');
+  assert.equal(forecast.scenarios.find(item => item.kind === 'renamed').outcome, 'blocked');
+  assert.equal(forecast.summary.unobserved, 2);
+  assert.ok(!JSON.stringify(forecast).includes('CUSTOMER-ROW-SECRET'));
+});
+
+test('Breakage Lab does not count pre-existing contract failures as newly detected mutations', () => {
+  const compiled = compileContract('{"integrations":[{"id":"consumer","required":["id","name","missing"]}]}');
+  const forecast = forecastHeaderMutations(compiled, ['id', 'name']);
+  assert.equal(forecast.baselineSignals.length, 1);
+  assert.equal(forecast.scenarios.find(item => item.kind === 'added').outcome, 'unobserved');
+  assert.deepEqual(forecast.scenarios.find(item => item.kind === 'added').signals, []);
+  assert.equal(forecast.scenarios.find(item => item.kind === 'renamed').outcome, 'blocked');
+  assert.equal(forecast.scenarios.find(item => item.kind === 'renamed').signals[0].signals.length, 1);
+});
+
+test('Breakage Lab downloads only a quoted, header-only probe', () => {
+  assert.equal(headerProbeCsv(['order,id', 'say "yes"'], ','), '"order,id","say ""yes"""\n');
+  assert.equal(headerProbeCsv(['one', 'two'], '\t'), 'one\ttwo\n');
+  assert.throws(() => headerProbeCsv(['x\nprivate'], ','), /valid CSV header/);
+  const longHeader = 'x'.repeat(256);
+  const forecast = forecastHeaderMutations(compileContract('{"integrations":[{"id":"c","required":["id"]}]}'), [longHeader]);
+  assert.equal(forecast.scenarios.some(item => item.kind === 'dropped'), false);
+  assert.equal(forecast.scenarios.find(item => item.kind === 'renamed').header.length, 1);
 });

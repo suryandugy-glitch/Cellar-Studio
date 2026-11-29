@@ -34,6 +34,7 @@
       <a href="#contract-title">Set import rules</a>
       <a href="#csv-title">Add CSV</a>
       <a href="#guard-actions">Go to check</a>
+      <a href="#breakage-lab">Breakage Lab</a>
     </nav>
     <form id="guard-form" novalidate>
       <p id="guard-status" class="guard-notice" role="status">Enter the required columns, choose a CSV, or try an example above.</p>
@@ -94,6 +95,23 @@
       </div>
     </form>
     <section id="guard-results" class="guard-results" aria-label="Check results" hidden></section>
+    <section id="breakage-lab" class="guard-card guard-lab" aria-labelledby="breakage-lab-title">
+      <header>
+        <p class="guard-lab-eyebrow">Cellar Breakage Lab · Preview</p>
+        <h2 id="breakage-lab-title">Find tomorrow’s breaking change, today.</h2>
+        <p>Stress-test your import rules with synthetic CSV header changes. Discover which changes trigger a contract warning—and which pass unnoticed.</p>
+      </header>
+      <div class="guard-lab-body">
+        <p>Run a normal check first. Then simulate renames, dropped fields, additions, reordering, whitespace drift, and duplicate headers. Customer rows never enter these probes.</p>
+        <div class="guard-lab-actions">
+          <button type="button" id="run-breakage-lab" disabled>Simulate breakage</button>
+          <button type="button" id="download-breakage-lab" disabled>Download forecast JSON</button>
+        </div>
+        <p id="breakage-lab-status" role="status">Check an export to enable the lab.</p>
+        <div id="breakage-lab-results" hidden></div>
+        <p class="guard-lab-disclaimer">This tests only the header rules declared in your contracts. “Unobserved” means no contract signal, not that a real customer import is safe. Row values and downstream application code are not analyzed.</p>
+      </div>
+    </section>
     <section id="guard-help" tabindex="-1" class="guard-card guard-help" aria-labelledby="guard-help-title">
       <header><h2 id="guard-help-title">Help with Cellar Guard</h2><p>Find an answer or send the team a question.</p></header>
       <div class="guard-help-content">

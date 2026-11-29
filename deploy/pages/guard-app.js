@@ -1,3 +1,5 @@
+import { headerProbeCsv } from './guard-breakage-lab.js';
+
 const form = document.querySelector('#guard-form');
 const status = document.querySelector('#guard-status');
 const results = document.querySelector('#guard-results');
@@ -19,9 +21,15 @@ const builderDelimiter = document.querySelector('#builder-delimiter');
 const rememberRules = document.querySelector('#remember-rules');
 const forgetRules = document.querySelector('#forget-rules');
 const savedRulesStatus = document.querySelector('#saved-rules-status');
+const labRun = document.querySelector('#run-breakage-lab');
+const labDownload = document.querySelector('#download-breakage-lab');
+const labStatus = document.querySelector('#breakage-lab-status');
+const labResults = document.querySelector('#breakage-lab-results');
 const rulesKey = 'cellar-guard-saved-rules';
 let worker;
 let report;
+let forecast;
+let runningLab = false;
 let revision = 0;
 
 const input = key => fields[key].file.files[0] || fields[key].text.value;
@@ -31,19 +39,27 @@ const delimiterValue = select => select.value === 'tab' ? '\t' : select.value;
 function stop() {
   worker?.terminate();
   worker = undefined;
+  runningLab = false;
   run.disabled = false;
   validate.disabled = false;
   draft.disabled = false;
   fillRules.disabled = false;
+  labRun.disabled = !report;
   cancel.hidden = true;
   form.removeAttribute('aria-busy');
 }
 
 function clearReport() {
   report = undefined;
+  forecast = undefined;
   results.hidden = true;
   results.replaceChildren();
   download.disabled = true;
+  labRun.disabled = true;
+  labDownload.disabled = true;
+  labResults.replaceChildren();
+  labResults.hidden = true;
+  labStatus.textContent = 'Check an export to enable the lab.';
 }
 
 function setFieldError(key, invalid) {
@@ -127,6 +143,8 @@ function showReport(report, focus) {
     results.append(panel);
   }
   results.hidden = false;
+  labRun.disabled = false;
+  labStatus.textContent = 'Ready to simulate header changes against ' + report.results.length + ' integration contracts.';
   if (focus) heading.focus();
   return verdict;
 }
@@ -157,8 +175,8 @@ async function loadExample(csvPath) {
   }
 }
 
-function saveJson(source, filename) {
-  const url = URL.createObjectURL(new Blob([source], { type: 'application/json' }));
+function saveFile(source, filename, contentType = 'application/json') {
+  const url = URL.createObjectURL(new Blob([source], { type: contentType }));
   const link = node('a');
   link.href = url;
   link.download = filename;
@@ -167,6 +185,117 @@ function saveJson(source, filename) {
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+const saveJson = (source, filename) => saveFile(source, filename);
+
+function showForecast(data) {
+  const counts = data.summary;
+  const summary = node('div', undefined, 'guard-lab-summary');
+  for (const [label, value, className] of [
+    ['Blocked', counts.blocked, 'guard-lab-blocked'],
+    ['Warned', counts.warned, 'guard-lab-warned'],
+    ['Unobserved', counts.unobserved, 'guard-lab-unobserved']
+  ]) {
+    const item = node('div', undefined, className);
+    item.append(node('strong', String(value)), node('span', label));
+    summary.append(item);
+  }
+  labResults.replaceChildren(summary);
+
+  if (data.baselineSignals.length) {
+    labResults.append(node('p', 'Your current header already triggers ' + data.baselineSignals.length +
+      ' contract signal(s). The probes compare changes against that header.', 'guard-lab-warning'));
+  }
+  if (data.hotspots.length) {
+    const hotspots = node('div', undefined, 'guard-lab-hotspots');
+    hotspots.append(node('h3', 'Dependency hotspots'),
+      node('p', 'Fields required by the most integrations. These are declared dependencies, not measured customer usage.'));
+    const list = node('ul');
+    for (const item of data.hotspots) {
+      const entry = node('li');
+      entry.append(node('code', item.column), node('span', item.consumers.length +
+        ' consumer' + (item.consumers.length === 1 ? '' : 's') + ' · ' + item.blockingConsumers + ' blocking'));
+      list.append(entry);
+    }
+    hotspots.append(list);
+    labResults.append(hotspots);
+  }
+
+  const list = node('div', undefined, 'guard-lab-cases');
+  for (const scenario of data.scenarios) {
+    const item = node('article', undefined, 'guard-lab-case');
+    const heading = node('div', undefined, 'guard-lab-case-heading');
+    const title = node('h3', scenario.title);
+    const label = scenario.outcome === 'blocked' ? 'BLOCKED' : scenario.outcome === 'warned' ? 'WARNED' : 'UNOBSERVED';
+    heading.append(title, node('span', label, 'guard-lab-badge guard-lab-' + scenario.outcome));
+    item.append(heading, node('p', scenario.description));
+    if (scenario.parserRejected) {
+      item.append(node('p', 'The CSV parser rejects duplicated header names before applying integration contracts.'));
+    } else if (!scenario.signals.length) {
+      item.append(node('p', 'No declared required, allowed, or order rule flags this change. Review whether that flexibility is intentional.'));
+    } else {
+      const signals = node('ul');
+      for (const signal of scenario.signals) {
+        const entry = node('li');
+        entry.append(node('strong', signal.integration + ' (' + signal.severity + ')'),
+          node('span', signal.signals.join(' · ')));
+        signals.append(entry);
+      }
+      item.append(signals);
+    }
+    const probe = node('button', 'Download header-only probe CSV');
+    probe.type = 'button';
+    probe.addEventListener('click', () => saveFile(headerProbeCsv(scenario.header, data.delimiter),
+      'cellar-probe-' + scenario.kind + '.csv', 'text/csv;charset=utf-8'));
+    item.append(probe);
+    list.append(item);
+  }
+  labResults.append(list);
+  labResults.hidden = false;
+}
+
+labRun.addEventListener('click', () => {
+  if (worker || !report) return;
+  try {
+    const active = new Worker(new URL('./guard-worker.js', import.meta.url), { type: 'module' });
+    worker = active;
+    runningLab = true;
+    forecast = undefined;
+    labDownload.disabled = true;
+    labResults.replaceChildren();
+    labResults.hidden = true;
+    labRun.disabled = true;
+    labStatus.textContent = 'Running synthetic header probes locally…';
+    form.setAttribute('aria-busy', 'true');
+    run.disabled = true;
+    cancel.hidden = false;
+    active.addEventListener('message', ({ data }) => {
+      if (worker !== active) return;
+      stop();
+      if (data.error) {
+        labStatus.textContent = 'Breakage Lab could not run: ' + data.error;
+        return;
+      }
+      forecast = data.forecast;
+      showForecast(forecast);
+      labDownload.disabled = false;
+      labStatus.textContent = 'Forecast ready: ' + forecast.scenarios.length + ' synthetic header probes, no CSV rows copied.';
+    }, { once: true });
+    active.addEventListener('error', () => {
+      if (worker !== active) return;
+      stop();
+      labStatus.textContent = 'Breakage Lab could not start. Reload and try again.';
+    }, { once: true });
+    active.postMessage({ task: 'lab', contract: input('contract'), header: report.header });
+  } catch {
+    stop();
+    labStatus.textContent = 'Breakage Lab needs browser web worker support.';
+  }
+});
+
+labDownload.addEventListener('click', () => {
+  if (forecast) saveJson(JSON.stringify(forecast, null, 2) + '\n', 'cellar-breakage-forecast.json');
+});
 
 function startCheck(action, focus = false, rulesToRemember) {
   if (worker) return;
@@ -330,8 +459,10 @@ forgetRules.addEventListener('click', () => {
 });
 
 cancel.addEventListener('click', () => {
+  const wasLab = runningLab;
   stop();
-  status.textContent = 'Check cancelled.';
+  if (wasLab) labStatus.textContent = 'Breakage Lab simulation cancelled.';
+  else status.textContent = 'Check cancelled.';
   run.focus();
 });
 

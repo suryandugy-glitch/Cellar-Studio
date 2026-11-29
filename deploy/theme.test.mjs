@@ -68,6 +68,13 @@ const studioHref = signInLanding ? './studio.html' : './';
 assert.ok(guard.includes(`href="${studioHref}">Cellar Studio</a>`));
 assert.match(guard, /releases\/tag\/guard-v3\.2\.0/);
 assert.match(guard, /releases\/download\/guard-v3\.2\.0\/Cellar-Guard-Windows-x64\.exe/);
+const guardApp = await readFile(resolve(root, 'guard-app.html'), 'utf8');
+assert.match(guardApp, /id="breakage-lab"/);
+assert.match(guardApp, /id="run-breakage-lab"/);
+for (const moduleName of ['guard-app.js', 'guard-worker.js', 'guard-breakage-lab.js']) {
+  await access(resolve(root, moduleName));
+}
+assert.match(await readFile(resolve(root, 'guard-worker.js'), 'utf8'), /guard-breakage-lab\.js/);
 const products = await readFile(resolve(root,'products.html'),'utf8');
 assert.match(products, /id="guard"/);
 assert.match(products, /id="coming-soon"/);
