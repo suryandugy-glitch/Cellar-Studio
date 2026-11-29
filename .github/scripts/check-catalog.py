@@ -36,6 +36,20 @@ with sync_playwright() as playwright:
             overflow = page.evaluate('document.documentElement.scrollWidth - innerWidth')
             assert overflow <= 1, (width, route, overflow)
 
+    # Arrivals play once. With the device setting enabled, content is present immediately.
+    for route, visual in (('index', '.vision-board'), ('guard', '.pipeline-stream')):
+        page.emulate_media(reduced_motion='no-preference')
+        page.goto(BASE + route + '.html')
+        assert page.locator(visual).evaluate('el => getComputedStyle(el).animationIterationCount') == '1'
+        page.wait_for_function('''() => !document.getAnimations().some(
+          animation => animation instanceof CSSAnimation && animation.animationName.startsWith('studio-')
+        )''')
+        page.emulate_media(reduced_motion='reduce')
+        page.reload()
+        assert page.locator(visual).evaluate('el => getComputedStyle(el).animationName') == 'none'
+        assert page.locator('.hero-copy').evaluate('el => getComputedStyle(el).opacity') == '1'
+    page.emulate_media(reduced_motion='no-preference')
+
     # The product demo runs the checker against sample and edited CSV content.
     page.set_viewport_size({'width': 390, 'height': 780})
     page.goto(BASE + 'products.html')
@@ -242,6 +256,9 @@ with sync_playwright() as playwright:
     saved = page.evaluate("JSON.parse(localStorage.getItem('cellar-studio-custom-theme'))")
     assert saved['name'] == 'My ocean palette' and saved['accent'] == '#087e8b'
     assert saved['style'] == 'minimal'
+    page.goto(BASE + 'index.html')
+    assert page.locator('html').get_attribute('data-theme-motion') == 'reduced'
+    assert page.locator('.vision-board').evaluate('el => getComputedStyle(el).animationName') == 'none'
     page.goto(BASE + 'guard-app.html')
     assert page.locator('html').get_attribute('data-theme-preference') == 'custom'
     assert page.evaluate("getComputedStyle(document.body).getPropertyValue('--guard-violet').trim()") == '#087e8b'
@@ -391,7 +408,7 @@ with sync_playwright() as playwright:
         page.get_by_role('button', name='Ask Cellar', exact=True).click()
         assistant = page.get_by_role('dialog', name='Cellar AI agents')
         assert assistant.is_visible()
-        assistant.get_by_label('Your question').fill('How do I contact Cellar Studio support?')
+        assistant.get_by_label('Your question').fill('How do I contact support?')
         assistant.get_by_role('button', name='Ask', exact=True).click()
         assistant.get_by_text('Site guide', exact=True).wait_for()
         assert assistant.locator('a[href$="contact.html"]').first.is_visible()
@@ -411,7 +428,7 @@ with sync_playwright() as playwright:
 
     page.set_viewport_size({'width': 320, 'height': 650})
     page.route(BASE + 'api/site-assistant', mock_assistant)
-    page.goto(BASE + 'guard-app.html?ask=1')
+    page.goto(BASE + 'guard-app.html?ask=1&agent=general')
     assistant = page.get_by_role('dialog', name='Cellar AI agents')
     assistant.get_by_role('button', name='Expand').click()
     assert assistant.get_by_role('button', name='Expand').get_attribute('aria-pressed') == 'true'
@@ -422,7 +439,7 @@ with sync_playwright() as playwright:
             .map(node => [node.className || node.tagName, node.clientWidth, node.scrollWidth]),
     })''')
     assert layout['fits'], layout['overflow']
-    assistant.get_by_role('button', name='Start on my phone').click()
+    assistant.get_by_role('button', name='Explain a topic').click()
     assistant.get_by_text('Worked example reply.', exact=True).wait_for()
     assistant.get_by_label('Your question').fill('What happens in year three?')
     assistant.get_by_role('button', name='Ask', exact=True).click()
@@ -433,7 +450,7 @@ with sync_playwright() as playwright:
     ]
     assistant.get_by_role('button', name='New chat').click()
     assert assistant.get_by_text('Worked example reply.', exact=True).count() == 0
-    assistant.get_by_role('button', name='Try a demo').click()
+    assistant.get_by_role('button', name='Explore Cellar').click()
     assistant.get_by_text('Worked example reply.', exact=True).wait_for()
     assert requests[2]['history'] == []
 
