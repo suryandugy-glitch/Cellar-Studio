@@ -5,6 +5,8 @@
  * These are declared-contract signals, not a claim that a consumer is safe.
  */
 
+import { diffHeaders, readExportHeader } from './guard-engine.js';
+
 function uniqueName(header, stem) {
   const used = new Set(header);
   for (let index = 0; index < 1001; index++) {
@@ -22,8 +24,9 @@ function inspectHeader(compiled, header) {
       if (!actual.has(column)) signals.push('Missing required column: ' + column);
     }
     if (integration.allowed) {
+      const allowed = new Set(integration.allowed);
       for (const column of header) {
-        if (!integration.allowed.includes(column)) signals.push('Unexpected column: ' + column);
+        if (!allowed.has(column)) signals.push('Unexpected column: ' + column);
       }
     }
     if (integration.order &&
@@ -46,6 +49,26 @@ function additionalSignals(current, baseline) {
     const added = item.signals.filter(signal => !alreadyPresent.get(item.integration)?.has(signal));
     return added.length ? [{ ...item, signals: added }] : [];
   });
+}
+
+export function compareReleaseHeaders(compiled, baseline, candidateCsv) {
+  const candidate = readExportHeader(compiled, candidateCsv);
+  const before = inspectHeader(compiled, baseline);
+  const after = inspectHeader(compiled, candidate);
+  const original = new Map(before.map(item => [item.integration, new Set(item.signals)]));
+  const unchanged = after.flatMap(item => {
+    const signals = item.signals.filter(signal => original.get(item.integration)?.has(signal));
+    return signals.length ? [{ ...item, signals }] : [];
+  });
+  return {
+    version: 1, kind: 'release-header-comparison',
+    ...diffHeaders(baseline, candidate),
+    before: classify(before, false),
+    after: classify(after, false),
+    introduced: additionalSignals(after, before),
+    resolved: additionalSignals(before, after),
+    unchanged,
+  };
 }
 
 export function headerProbeCsv(header, delimiter) {

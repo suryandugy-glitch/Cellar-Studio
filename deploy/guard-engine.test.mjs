@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { checkExport, draftHeaderContract } from './pages/guard-engine.js';
-import { forecastHeaderMutations, headerProbeCsv } from './pages/guard-breakage-lab.js';
+import { compareReleaseHeaders, forecastHeaderMutations, headerProbeCsv } from './pages/guard-breakage-lab.js';
 import { compileContract } from './pages/guard-engine.js';
 
 const contract = readFileSync(new URL('../cellar.json', import.meta.url), 'utf8');
@@ -121,4 +121,34 @@ test('Breakage Lab downloads only a quoted, header-only probe', () => {
   const forecast = forecastHeaderMutations(compileContract('{"integrations":[{"id":"c","required":["id"]}]}'), [longHeader]);
   assert.equal(forecast.scenarios.some(item => item.kind === 'dropped'), false);
   assert.equal(forecast.scenarios.find(item => item.kind === 'renamed').header.length, 1);
+});
+
+
+test('release comparison splits new, resolved and continuing contract signals without reading rows', () => {
+  const compiled = compileContract(JSON.stringify({
+    delimiter: ';',
+    integrations: [
+      { id: 'inventory', required: ['order_id', 'sku'] },
+      { id: 'legacy', required: ['legacy_id'] },
+      { id: 'finance', severity: 'warning', required: ['restored'] }
+    ]
+  }));
+  const result = compareReleaseHeaders(compiled, ['order_id', 'sku', 'currency'],
+    'currency;sku;"id;v2";restored\nSYNTHETIC-ROW;"ignored');
+  assert.deepEqual(result.added, ['id;v2', 'restored']);
+  assert.deepEqual(result.removed, ['order_id']);
+  assert.equal(result.reordered, true);
+  assert.equal(result.before, 'blocked');
+  assert.equal(result.after, 'blocked');
+  assert.deepEqual(result.introduced.map(item => item.integration), ['inventory']);
+  assert.deepEqual(result.resolved.map(item => item.integration), ['finance']);
+  assert.deepEqual(result.unchanged.map(item => item.integration), ['legacy']);
+  assert.ok(!JSON.stringify(result).includes('SYNTHETIC-ROW'));
+  assert.throws(() => compareReleaseHeaders(compiled, ['sku'], 'sku;sku'), /duplicate header/);
+
+  const fixed = compareReleaseHeaders(compiled, ['order_id', 'sku', 'currency'],
+    'order_id;sku;currency;legacy_id;restored');
+  assert.equal(fixed.after, 'unobserved');
+  assert.equal(fixed.introduced.length, 0);
+  assert.equal(fixed.resolved.length, 2);
 });

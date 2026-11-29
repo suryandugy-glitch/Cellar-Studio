@@ -400,6 +400,42 @@ with sync_playwright() as playwright:
         assert page.locator('html').get_attribute('data-theme') == 'light'
         assert page.evaluate('document.documentElement.scrollWidth - innerWidth') <= 1
 
+    # Compare actual candidate headers in the browser without sharing row values.
+    page.set_viewport_size({'width': 390, 'height': 850})
+    page.goto(BASE + 'guard-app.html')
+    page.get_by_role('button', name='Load passing example').click()
+    page.get_by_role('heading', name='Ready to ship').wait_for()
+    page.get_by_role('link', name='Compare releases').click()
+    comparison = page.locator('#compare-release')
+    paste = comparison.get_by_label('Or paste the candidate header')
+    run = comparison.get_by_role('button', name='Compare release headers')
+    paste.wait_for()
+    assert run.is_disabled()
+    paste.fill('id,sku,sku')
+    run.click()
+    comparison.get_by_text('Release comparison could not run: CSV contains duplicate header names.').wait_for()
+    assert paste.get_attribute('aria-invalid') == 'true'
+    paste.fill('id,sku,total_cents,currency')
+    run.click()
+    comparison.get_by_text('Columns removed: order_id').wait_for()
+    assert comparison.get_by_text('New findings · 1 integration').is_visible()
+    assert paste.get_attribute('aria-invalid') is None
+    candidate = comparison.get_by_label('Choose candidate CSV')
+    candidate.set_input_files({
+        'name': 'candidate.csv', 'mimeType': 'text/csv',
+        'buffer': b'id,sku,total_cents,currency\nSYNTHETIC-ROW,SKU,100,INR\n',
+    })
+    assert paste.input_value() == ''
+    assert comparison.get_by_role('button', name='Download comparison JSON').is_disabled()
+    run.click()
+    comparison.get_by_text('Columns added: id').wait_for()
+    with page.expect_download() as saved:
+        comparison.get_by_role('button', name='Download comparison JSON').click()
+    exported = saved.value.path().read_text()
+    assert json.loads(exported)['after'] == 'blocked'
+    assert 'SYNTHETIC-ROW' not in exported
+    assert page.evaluate('document.documentElement.scrollWidth - innerWidth') <= 1
+
     # Exercise the assistant without consuming model credits.
     for width in (390, 1440):
         page.set_viewport_size({'width': width, 'height': 850})

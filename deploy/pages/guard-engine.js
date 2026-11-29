@@ -328,9 +328,15 @@ export function checkCompiledContract({ delimiter, integrations, checkRows }, cs
   return { passed, blocking, rowsChecked: checkRows ? rows.length : null, header, results };
 }
 
-export function compareExportHeaders({ delimiter }, baselineCsv, candidateCsv) {
-  const baseline = parseCsv(baselineCsv, delimiter, false).header;
-  const candidate = parseCsv(candidateCsv, delimiter, false).header;
+export function readExportHeader({ delimiter }, csv) {
+  return parseCsv(csv, delimiter, false).header;
+}
+
+export function compareExportHeaders(contract, baselineCsv, candidateCsv) {
+  return diffHeaders(readExportHeader(contract, baselineCsv), readExportHeader(contract, candidateCsv));
+}
+
+export function diffHeaders(baseline, candidate) {
   const previous = new Set(baseline);
   const current = new Set(candidate);
   const added = candidate.filter(column => !previous.has(column));

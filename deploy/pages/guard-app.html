@@ -34,7 +34,7 @@
       <a href="#contract-title">Set import rules</a>
       <a href="#csv-title">Add CSV</a>
       <a href="#guard-actions">Go to check</a>
-      <a href="#breakage-lab">Breakage Lab</a>
+      <a href="#breakage-lab">Breakage Lab</a><a href="#compare-release">Compare releases</a>
     </nav>
     <form id="guard-form" novalidate>
       <p id="guard-status" class="guard-notice" role="status">Enter the required columns, choose a CSV, or try an example above.</p>
@@ -115,6 +115,22 @@
         <p class="guard-insight-privacy">AI review opens a draft question. You decide whether to send the scenario types and outcomes; no header names or CSV rows are attached. A local checklist remains available if AI is offline.</p>
         <p id="breakage-lab-status" role="status">Check an export to enable the lab.</p>
         <div id="breakage-lab-results" hidden></div>
+        <details id="compare-release" class="guard-release">
+          <summary>Compare two release headers</summary>
+          <form id="compare-release-form" novalidate>
+            <p id="compare-release-help">Check your current export above, then add a candidate CSV. Compare its first record using the same import rules and delimiter. The comparison uses header rules only and stays in your browser.</p>
+            <label for="release-candidate-file">Choose candidate CSV</label>
+            <input id="release-candidate-file" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values" aria-describedby="compare-release-help compare-release-status">
+            <label for="release-candidate-text">Or paste the candidate header</label>
+            <textarea id="release-candidate-text" rows="2" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="id,sku,total_cents,currency" aria-describedby="compare-release-help compare-release-status"></textarea>
+            <div class="guard-lab-actions">
+              <button type="submit" id="run-release-comparison" disabled>Compare release headers</button>
+              <button type="button" id="download-release-comparison" disabled>Download comparison JSON</button>
+            </div>
+            <p id="compare-release-status" class="guard-file-status" role="status">Check the baseline export to enable comparison.</p>
+          </form>
+          <div id="compare-release-results" hidden></div>
+        </details>
         <p class="guard-lab-disclaimer">This tests only the header rules declared in your contracts. “Unobserved” means no contract signal, not that a real customer import is safe. Row values and downstream application code are not analyzed.</p>
       </div>
     </section>
