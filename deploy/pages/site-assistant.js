@@ -1,9 +1,14 @@
 import { findHelp, helpSources, siteGuide } from './assistant-search.js';
+import { AGENTS, chooseAgent } from './assistant-agents.js';
 
 const base = new URL('./', import.meta.url);
 const page = location.pathname.split('/').pop() || 'index.html';
 const contextPage = page.endsWith('.html') ? page : page + '.html';
 const history = [];
+const inferredAgent = /guard-app|guard\.html|manual\.html/.test(contextPage) ? 'guard'
+  : /guide\.html|handbook\.html/.test(contextPage) ? 'developer'
+  : /products\.html|about\.html|contact\.html/.test(contextPage) ? 'studio' : 'general';
+let selectedAgent = chooseAgent(new URL(location.href).searchParams.get('agent') || inferredAgent);
 let lastQuestion = '';
 let publicIndex;
 
@@ -17,7 +22,7 @@ function element(tag, text, attributes = {}) {
 const launch = element('button', 'Ask Cellar', { type: 'button', class: 'site-assistant-launch', 'aria-haspopup': 'dialog' });
 const dialog = element('dialog', '', { class: 'site-assistant', 'aria-labelledby': 'site-assistant-title' });
 const head = element('header');
-const title = element('h2', 'Ask Cellar', { id: 'site-assistant-title' });
+const title = element('h2', 'Cellar AI agents', { id: 'site-assistant-title' });
 const headerControls = element('div', '', { class: 'site-assistant-header-controls' });
 const reset = element('button', 'New chat', { type: 'button' });
 const expand = element('button', 'Expand', { type: 'button', 'aria-pressed': 'false' });
@@ -27,7 +32,14 @@ head.append(title, headerControls);
 const log = element('div', '', { class: 'site-assistant-log', role: 'log', 'aria-label': 'Conversation', tabindex: '0' });
 const initial = element('p', 'Ask a question, work through an example, or get help using Cellar Studio.');
 log.append(initial);
-const suggestions = element('div', '', { class: 'site-assistant-suggestions' });
+const agentPanel = element('div', '', { class: 'site-assistant-agent-panel' });
+const agentLabel = element('label', 'Choose your assistant', { for: 'site-assistant-agent' });
+const agentSelect = element('select', '', { id: 'site-assistant-agent' });
+for (const [id, agent] of Object.entries(AGENTS)) agentSelect.append(element('option', agent.label, { value: id }));
+agentSelect.value = selectedAgent;
+const agentDescription = element('p', AGENTS[selectedAgent].description, { class: 'site-assistant-agent-description' });
+agentPanel.append(agentLabel, agentSelect, agentDescription);
+const suggestions = element('div', '', { class: 'site-assistant-suggestions', 'aria-label': 'Suggested questions' });
 const form = element('form', '', { class: 'site-assistant-form' });
 const field = element('textarea', '', { id: 'site-assistant-question', rows: '2', maxlength: '2000', required: '', placeholder: 'What would you like to figure out?' });
 const send = element('button', 'Ask', { type: 'submit' });
@@ -36,25 +48,32 @@ const privacy = element('p', 'Recent chat messages may be sent to the AI provide
 const controls = element('div', '', { class: 'site-assistant-input' });
 controls.append(field, send);
 form.append(element('label', 'Your question', { for: field.id }), controls, status, privacy);
-dialog.append(head, log, suggestions, form);
+dialog.append(head, agentPanel, log, suggestions, form);
 document.body.append(launch, dialog);
 
 if (location.hostname.endsWith('.github.io')) {
   initial.append(' ', element('a', 'Open AI chat', { href: 'https://cellar-csv.vercel.app/?ask=1' }));
 }
 
-for (const [label, question] of [
-  ['Show me a CSV demo', 'Show me a small example of a CSV failing a Cellar Guard check, then explain how to fix it.'],
-  ['Explain a general topic', 'Explain compound interest with a simple, worked example.'],
-  ['How do I contact support?', 'How do I contact support?'],
-]) {
-  const button = element('button', label, { type: 'button' });
-  button.addEventListener('click', () => {
-    field.value = question;
-    form.requestSubmit();
-  });
-  suggestions.append(button);
+function showAgentPrompts() {
+  agentDescription.textContent = AGENTS[selectedAgent].description;
+  suggestions.replaceChildren();
+  for (const [label, question] of AGENTS[selectedAgent].prompts) {
+    const button = element('button', label, { type: 'button' });
+    button.addEventListener('click', () => { field.value = question; form.requestSubmit(); });
+    suggestions.append(button);
+  }
 }
+showAgentPrompts();
+agentSelect.addEventListener('change', () => {
+  selectedAgent = chooseAgent(agentSelect.value);
+  history.length = 0;
+  lastQuestion = '';
+  log.replaceChildren(element('p', 'You are chatting with ' + AGENTS[selectedAgent].label + '. Ask a question or choose a suggestion.'));
+  suggestions.hidden = false;
+  showAgentPrompts();
+  status.textContent = '';
+});
 
 function addMessage(label, text, sources = [], role = 'answer') {
   const item = element('article', '', { class: 'site-assistant-' + role });
@@ -90,7 +109,7 @@ async function getAnswer(question) {
       const response = await fetch(new URL('api/site-assistant', base), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question, history, page: contextPage }),
+        body: JSON.stringify({ question, history, page: contextPage, agent: selectedAgent }),
         signal: AbortSignal.timeout(13_000),
       });
       if (response.ok) {
@@ -110,7 +129,7 @@ dialog.addEventListener('close', () => launch.focus());
 reset.addEventListener('click', () => {
   history.length = 0;
   lastQuestion = '';
-  log.replaceChildren(initial);
+  log.replaceChildren(element('p', 'New chat with ' + AGENTS[selectedAgent].label + '.'));
   suggestions.hidden = false;
   field.value = '';
   status.textContent = '';
@@ -131,13 +150,14 @@ form.addEventListener('submit', async event => {
   field.value = '';
   send.disabled = true;
   reset.disabled = true;
+  agentSelect.disabled = true;
   suggestions.hidden = true;
   status.textContent = 'Preparing a reply…';
   try {
     const result = await getAnswer(question);
     const ai = result.mode === 'ai';
     const answer = ai ? result.answer : 'AI chat is unavailable right now. Here’s what the site guide found.\n\n' + result.answer;
-    addMessage(ai ? 'Cellar assistant' : 'Site guide', answer, result.sources);
+    addMessage(ai ? AGENTS[selectedAgent].label : 'Site guide', answer, result.sources);
     history.push({ role: 'user', content: question });
     if (ai) history.push({ role: 'assistant', content: result.answer.slice(0, 2800) });
     if (history.length > 6) history.splice(0, history.length - 6);
@@ -151,5 +171,6 @@ form.addEventListener('submit', async event => {
     status.textContent = '';
     send.disabled = false;
     reset.disabled = false;
+    agentSelect.disabled = false;
   }
 });
