@@ -129,7 +129,7 @@ const licenses = await readFile(resolve(root, 'licenses.html'), 'utf8');
 assert.match(licenses, /Copyright \(c\) 2026 Cellar contributors/);
 assert.match(licenses, /THE SOFTWARE IS PROVIDED "AS IS"/);
 const credentials = await readFile(resolve(root, 'certifications.html'), 'utf8');
-assert.match(credentials, /No verified company certifications currently listed/);
+assert.match(credentials, /None currently held or claimed/);
 assert.doesNotMatch(credentials, /ISO 27001 certified|SOC 2 certified/i);
 const privacy = await readFile(resolve(root, 'privacy.html'), 'utf8');
 assert.match(privacy, /cellar-privacy-preferences/);
@@ -138,9 +138,17 @@ const cookies = await readFile(resolve(root, 'cookie-policy.html'), 'utf8');
 assert.match(cookies, /data-open-privacy-settings/);
 assert.match(cookies, /Google Fonts and Vercel hosting/);
 const refund = await readFile(resolve(root, 'refund-policy.html'), 'utf8');
-assert.match(refund, /does not operate a paid checkout/);
+assert.match(refund, /does not accept payments, sell paid services/);
 const business = await readFile(resolve(root, 'business.html'), 'utf8');
-assert.match(business, /Not publicly verified or announced/);
+assert.match(business, /Not registered as a business or company at present/);
+assert.match(business, /Not provided; no postal or office address is published/);
+assert.match(business, /no paid services, checkout or subscriptions currently offered/);
+assert.match(products, /available as free, open-source software/);
+for (const name of ['team.html', 'security.html', 'product-status.html']) {
+  const content = await readFile(resolve(root, name), 'utf8');
+  assert.match(content, /<main id="main">/);
+  assert.match(content, /studio-site-footer/);
+}
 const contact = await readFile(resolve(root, 'contact.html'), 'utf8');
 assert.match(contact, /id="enquiry-consent"[^>]*required/);
 assert.match(contact, /id="enquiry-status" role="status"/);
