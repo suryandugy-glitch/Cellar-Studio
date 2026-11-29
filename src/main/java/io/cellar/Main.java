@@ -77,7 +77,10 @@ public final class Main {
                 }
                 case "audit-verify" -> {
                     Path dir=Path.of(options.getOrDefault("--data",System.getenv().getOrDefault("CELLAR_DATA","data")));
-                    io.cellar.web.Crypto crypto=io.cellar.web.Crypto.load(System.getenv("CELLAR_MASTER_KEY"),dir.toAbsolutePath().resolve("master.key"));
+                    if(!Files.isRegularFile(dir.resolve("audit.log")))throw new InputError("Audit log is missing from the supplied data directory.");
+                    String key=System.getenv("CELLAR_MASTER_KEY");
+                    if(key==null||key.isBlank())key=Files.readString(dir.resolve("master.key")).trim();
+                    io.cellar.web.Crypto crypto=new io.cellar.web.Crypto(Base64.getDecoder().decode(key));
                     io.cellar.web.Audit audit=new io.cellar.web.Audit(new io.cellar.web.Vault(dir,crypto),crypto);var v=audit.verify();
                     System.out.println((v.ok()?"OK  ":"BROKEN  ")+v.entries()+" entries; head="+v.head()+(v.ok()?"":" ; "+v.problem()));return v.ok()?0:1;
                 }

@@ -31,19 +31,20 @@ public final class Workspace {
     }
 
     public synchronized Contract contract() { return Contract.parse(contractText); }
-    public synchronized Map<String, Object> config() { return Json.map("config", Json.parse(contractText), "revision", FilesEx.hash(contractText)); }
+    public synchronized Map<String, Object> config() { return Json.map("config", Json.parse(contractText), "source", contractText, "revision", FilesEx.hash(contractText)); }
     public synchronized List<Object> revisions() {
         List<Object> r = new ArrayList<>(); for (Object o : revisions) { Map<String, Object> m = new LinkedHashMap<>(Json.object(o)); m.put("restorable", m.remove("text") instanceof String); r.add(m); }
         Collections.reverse(r); return r;
     }
     /** Roll back to an earlier saved contract. The rollback is itself a new revision, so nothing is ever lost. */
-    public synchronized Map<String, Object> restore(String hash, String actor) {
-        for (Object o : revisions) { Map<String, Object> m = Json.object(o); if (Crypto.equal(String.valueOf(m.get("hash")), hash) && m.get("text") instanceof String t) return save(Json.parse(t), FilesEx.hash(contractText), actor); }
+    public synchronized Map<String, Object> restore(String hash, String expectedRevision, String actor) {
+        if (expectedRevision == null || !Crypto.equal(FilesEx.hash(contractText), expectedRevision)) throw new Conflict();
+        for (Object o : revisions) { Map<String, Object> m = Json.object(o); if (Crypto.equal(String.valueOf(m.get("hash")), hash) && m.get("text") instanceof String t) return save(t, expectedRevision, actor); }
         throw new InputError("That revision cannot be restored (it was saved before restore was available).");
     }
 
     public synchronized Map<String, Object> save(Object config, String expectedRevision, String actor) {
-        String text = Json.write(config);
+        String text = config instanceof String source ? source : Json.write(config);
         if (text.length() > MAX_CONTRACT_CHARS) throw new InputError("Contract is too large.");
         Contract.parse(text);                                           // validate BEFORE touching state
         if (expectedRevision == null || !Crypto.equal(FilesEx.hash(contractText), expectedRevision)) throw new Conflict();

@@ -40,7 +40,9 @@ jobs:
               "build/vercel/$page" | diff "build/pages/$page" -
           done
       - name: Test the browser checker and shared site styles
-        run: node --test deploy/guard-engine.test.mjs deploy/theme.test.mjs deploy/site-assistant.test.mjs
+        run: |
+          npm ci
+          npm run test:site
       - name: Verify catalog navigation and responsive layouts
         run: |
           python -m pip install playwright==1.56.0

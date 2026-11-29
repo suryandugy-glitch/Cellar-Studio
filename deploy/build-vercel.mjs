@@ -7,7 +7,6 @@ const site = 'deploy/pages';
 const web = 'src/main/resources/web';
 // Keep the company homepage at the public root. Authentication is offered only
 // on the clearly branded /signin.html route, never as an unexpected gate.
-const accountLanding = false;
 
 function restrictConnections(html, origin = '') {
   const policy = origin ? "connect-src 'self' " + origin : "connect-src 'self'";
@@ -21,10 +20,9 @@ function restrictConnections(html, origin = '') {
 let landing = await readFile(new URL(site + '/index.html', root), 'utf8');
 let studio = await readFile(new URL(site + '/studio.html', root), 'utf8');
 const canonicalOrigin = siteOrigin || 'https://cellar-csv.vercel.app';
-const studioPath = accountLanding ? '/studio.html' : '/';
+const studioPath = '/';
 studio = studio.replace(/  <link rel="canonical" href="[^"]*">\r?\n/,
   '  <link rel="canonical" href="' + canonicalOrigin + studioPath + '">\n');
-const signin = await readFile(new URL(site + '/signin.html', root), 'utf8');
 landing = landing.replace(/  <link rel="canonical" href="[^"]*">\r?\n/,
   '  <link rel="canonical" href="' + canonicalOrigin + '/guard.html">\n' +
   '  <meta property="og:url" content="' + canonicalOrigin + '/guard.html">\n');
@@ -41,7 +39,7 @@ const demo = (await readFile(new URL(web + '/index.html', root), 'utf8'))
   .replace('<body>', '<body class="cellar-workspace-demo">');
 await rm(output, { recursive: true, force: true });
 await mkdir(new URL('samples/', output), { recursive: true });
-await writeFile(new URL('index.html', output), restrictConnections(accountLanding ? signin : studio));
+await writeFile(new URL('index.html', output), restrictConnections(studio));
 await writeFile(new URL('studio.html', output), restrictConnections(studio));
 await writeFile(new URL('guard.html', output), restrictConnections(landing));
 await writeFile(new URL('demo.html', output), restrictConnections(demo.replace('<html ', '<html data-preview ')));
@@ -65,7 +63,7 @@ for (const page of ['walkthrough.html', 'guide.html', 'manual.html', 'workplace.
 const assets = [
   { source: 'cellar.json', name: 'samples/contract.json' },
   ...['account.css', 'account.js', 'account-client.js', 'account-menu.css', 'account-menu.js'].map(name => ({ source: site + '/' + name, name })),
-  ...['site-assistant.css', 'site-assistant.js', 'assistant-search.js', 'studio-maximal.css', 'guard-demo.css', 'guard-demo.js', 'guard-app.css', 'guard-app.js', 'guard-worker.js', 'guard-engine.js', 'theme-system.css', 'theme-system.js', 'theme-studio.css', 'theme-studio.js', 'studio-footer.css', 'cookie-consent.css', 'cookie-consent.js', 'landing.css', 'landing.js', 'product-theme.css', 'product-shell.js', 'detail-shell.css', 'detail-shell.js', 'explore-base.css', 'minimal-brutal.css', 'neo-bento.css', 'minimal-motion.js', 'studio-vision.css', 'studio-vision.js', 'company-pages.css', 'company-pages.js', 'enquiry-form.js', 'verification-schematic.svg', 'walkthrough.js', 'guide.js', 'trace-grid.svg', 'studio.css', 'studio-brutalist.css', 'studio.js'].map(name => ({ source: site + '/' + name, name })),
+  ...['site-assistant.css', 'site-assistant.js', 'assistant-search.js', 'studio-maximal.css', 'guard-demo.css', 'guard-demo.js', 'guard-app.css', 'guard-app.js', 'guard-worker.js', 'guard-engine.js', 'theme-system.css', 'theme-system.js', 'theme-studio.css', 'theme-studio.js', 'studio-footer.css', 'cookie-consent.css', 'cookie-consent.js', 'landing.css', 'landing.js', 'product-theme.css', 'product-shell.js', 'detail-shell.css', 'detail-shell.js', 'explore-base.css', 'minimal-brutal.css', 'neo-bento.css', 'minimal-motion.js', 'studio-vision.css', 'studio-vision.js', 'company-pages.css', 'company-pages.js', 'manual.css', 'enquiry-form.js', 'verification-schematic.svg', 'walkthrough.js', 'guide.js', 'trace-grid.svg', 'studio.css', 'studio-brutalist.css', 'studio.js'].map(name => ({ source: site + '/' + name, name })),
   ...['app.css', 'app.js', 'logo.svg'].map(name => ({ source: web + '/' + name, name })),
   ...['passing.csv', 'passing.json', 'breaking.csv', 'breaking.json', 'fixed.csv', 'fixed.json']
     .map(file => ({ source: site + '/samples/' + file, name: 'samples/' + file }))
@@ -83,8 +81,7 @@ for (const entry of await readdir(output, { withFileTypes: true })) {
   const original = await readFile(file, 'utf8');
   let html = original
     .replace(/https:\/\/cellar-studio-hq\.vercel\.app/g, publicOrigin)
-    .replaceAll('href="./studio.html#possibilities"', accountLanding ? 'href="./studio.html#possibilities"' : 'href="./#possibilities"');
-  if (accountLanding) html = html.replace(/href="\.\/(#[^"]*)?"/g, 'href="./studio.html$1"');
+    .replaceAll('href="./studio.html#possibilities"', 'href="./#possibilities"');
   if (html !== original) await writeFile(file, html);
 }
 console.log('Built Cellar Studio and its sole product, Cellar Guard, in build/vercel.');

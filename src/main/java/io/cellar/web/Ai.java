@@ -63,7 +63,24 @@ public final class Ai {
 
     /** Builds the only text that leaves the server: the contract plus a report reduced to names, counts and rule codes. */
     public static String context(Object config, Object report) {
-        Map<String, Object> out = new LinkedHashMap<>(); out.put("contract", config);
+        Map<String, Object> safe = new LinkedHashMap<>(Json.object(config));
+        List<Object> integrations = new ArrayList<>();
+        for (Object item : Json.array(safe.get("integrations"))) {
+            Map<String, Object> integration = new LinkedHashMap<>(Json.object(item));
+            if (integration.get("rules") instanceof Map<?, ?> rawRules) {
+                Map<String, Object> rules = new LinkedHashMap<>();
+                for (var entry : Json.object(rawRules).entrySet()) {
+                    Map<String, Object> rule = new LinkedHashMap<>(Json.object(entry.getValue()));
+                    if (rule.get("enum") instanceof List<?> values) rule.put("enumCount", values.size());
+                    rule.remove("enum");
+                    rules.put(entry.getKey(), rule);
+                }
+                integration.put("rules", rules);
+            }
+            integrations.add(integration);
+        }
+        safe.put("integrations", integrations);
+        Map<String, Object> out = new LinkedHashMap<>(); out.put("contract", safe);
         if (report instanceof Map<?, ?> rm) {
             Map<String, Object> r = Json.object(rm); Map<String, Object> s = new LinkedHashMap<>();
             s.put("header", r.get("header")); s.put("blocking", r.get("blocking")); s.put("rowsChecked", r.get("rowsChecked")); List<Object> res = new ArrayList<>();

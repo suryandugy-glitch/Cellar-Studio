@@ -683,16 +683,33 @@ function reportView(report) {
     aiPanel(report));
 }
 
+function appendIntegration(source, integration, count) {
+  const marker = /"integrations"\s*:\s*\[/g;
+  if (!marker.exec(source)) throw new Error('The contract needs an integrations array.');
+  let depth = 1;
+  let quoted = false;
+  let escaped = false;
+  let end = marker.lastIndex;
+  for (; end < source.length && depth; end++) {
+    const char = source[end];
+    if (escaped) escaped = false;
+    else if (char === '\\' && quoted) escaped = true;
+    else if (char === '"') quoted = !quoted;
+    else if (!quoted && char === '[') depth++;
+    else if (!quoted && char === ']') depth--;
+  }
+  return source.slice(0, end - 1) + (count ? ',' : '') + JSON.stringify(integration) + source.slice(end - 1);
+}
+
 function addScoutDraft(draft, host) {
   const message = node('div', { class: 'notice' });
   const add = button('Add to contract', null, { style: 'primary' });
   add.addEventListener('click', locked(add, async () => {
-    const { config, revision } = await api('config');
+    const { config, source, revision } = await api('config');
     const base = draft.id;
     let id = base;
     for (let suffix = 2; config.integrations.some(item => item.id === id); suffix++) id = base + '-' + suffix;
-    config.integrations.push({ ...draft, id });
-    await api('config', 'PUT', { config, revision });
+    await api('config', 'PUT', { config: appendIntegration(source, { ...draft, id }, config.integrations.length), revision });
     setNotice(message, 'Added ' + id + ' to the active contract.', 'good');
     add.remove();
   }, message));
@@ -705,8 +722,14 @@ function checkPage() {
   const message = node('div', { class: 'notice' });
   const results = node('div', {}, state.report && reportView(state.report));
   const draft = node('div');
-  const csv = csvField('export-csv', 'Export CSV', state.csv, value => { state.csv = value; }, message);
-  const advisory = node('input', { type: 'checkbox', checked: state.advisory, onchange: event => { state.advisory = event.target.checked; } });
+  let inputRevision = 0;
+  function inputChanged() {
+    inputRevision++;
+    state.report = null;
+    results.replaceChildren();
+  }
+  const csv = csvField('export-csv', 'Export CSV', state.csv, value => { state.csv = value; inputChanged(); }, message);
+  const advisory = node('input', { type: 'checkbox', checked: state.advisory, onchange: event => { state.advisory = event.target.checked; inputChanged(); } });
   const run = button('Run check', null, { style: 'primary', glyph: 'play', type: 'submit' });
   const passing = button('Passing demo', null);
   const breaking = button('Breaking demo', null);
@@ -722,6 +745,7 @@ function checkPage() {
   async function runCheck() {
     if (state.checkBusy) return;
     const session = state.session;
+    const started = inputRevision;
     state.checkBusy = true;
     setBusy(true);
     state.report = null;
@@ -729,11 +753,11 @@ function checkPage() {
     setNotice(message, '');
     try {
       const report = await api('check', 'POST', { csv: csv.area.value, advisory: advisory.checked });
-      if (session !== state.session) return;
+      if (session !== state.session || started !== inputRevision) return;
       state.report = report;
       results.replaceChildren(reportView(report));
       if (results.isConnected) results.querySelector('.verdict').focus();
-    } catch (error) { results.replaceChildren(); errorMessage(message, error); }
+    } catch (error) { if (started === inputRevision) { results.replaceChildren(); errorMessage(message, error); } }
     finally {
       results.querySelector('.validation-progress')?.classList.add('complete');
       state.checkBusy = false;
@@ -802,7 +826,7 @@ function contractsPage() {
 
   function draw(data) {
     current = data;
-    editor.value = JSON.stringify(data.config, null, 2);
+    editor.value = data.source;
     revisionLabel.textContent = 'Active revision ' + data.revision.slice(0, 12);
     integrations.replaceChildren(data.config.integrations.length
       ? node('ul', { class: 'connection-list' }, data.config.integrations.map(integration =>
@@ -837,7 +861,7 @@ function contractsPage() {
           [node('code', {}, revision.hash.slice(0, 12)), dateTime(revision.at), revision.actor,
             index === 0 ? badge('Current') : revision.restorable ? button('Restore', task(async () => {
               if (!window.confirm('Restore this contract revision?')) return;
-              await api('restore', 'POST', { hash: revision.hash });
+              await api('restore', 'POST', { hash: revision.hash, revision: current.revision });
               await load();
               setNotice(message, 'Contract revision restored.', 'good');
             }), { style: 'compact' }) : '—']))
@@ -860,13 +884,13 @@ function contractsPage() {
     return draft;
   }
   const saveDraft = task(async () => {
-    const config = parseDraft();
-    draw(await api('config', 'PUT', { config, revision: current.revision }));
+    parseDraft();
+    draw(await api('config', 'PUT', { config: editor.value, revision: current.revision }));
     setNotice(message, 'Contract validated and saved.', 'good');
     await loadRevisions();
   });
   reload.addEventListener('click', () => {
-    if (current && editor.value.trim() !== JSON.stringify(current.config, null, 2) && !window.confirm('Discard this draft and reload the active contract?')) return;
+    if (current && editor.value.trim() !== current.source.trim() && !window.confirm('Discard this draft and reload the active contract?')) return;
     void task(load)();
   });
   importer.addEventListener('change', event => {
@@ -891,8 +915,7 @@ function contractsPage() {
     const required = columns.value.split(',').map(value => value.trim()).filter(Boolean);
     if (!name || !required.length) throw new Error('Enter an integration ID and at least one required column.');
     if (config.integrations.some(item => item?.id === name)) throw new Error('That integration ID already exists in the draft.');
-    config.integrations.push({ id: name, owner: owner.value.trim() || 'Unassigned', required });
-    editor.value = JSON.stringify(config, null, 2);
+    editor.value = appendIntegration(editor.value, { id: name, owner: owner.value.trim() || 'Unassigned', required }, config.integrations.length);
     id.value = owner.value = columns.value = '';
     setNotice(message, 'Integration added to the draft. Validate and save to apply it.', 'good');
   }));

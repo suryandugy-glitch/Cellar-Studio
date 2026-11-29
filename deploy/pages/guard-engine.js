@@ -236,7 +236,7 @@ function validType(value, type) {
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
     return match?.[0] === value && validDate(...match.slice(1).map(Number));
   }
-  const match = /^(\d{4}|[+-]\d{4,9})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,9})?)?(?:Z|[+-](\d{2})(?::(\d{2})(?::(\d{2}))?)?)$/i.exec(value);
+  const match = /^(\d{4}|[+-]\d{5,9})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,9})?)?(?:Z|[+-](\d{2})(?::(\d{2})(?::(\d{2}))?)?)$/i.exec(value);
   if (match?.[0] !== value) return false;
   const [year, month, day, hour, minute, second, offsetHour, offsetMinute, offsetSecond] = match.slice(1).map(part => Number(part || 0));
   return validDate(year, month, day) && hour < 24 && minute < 60 && second < 60 &&

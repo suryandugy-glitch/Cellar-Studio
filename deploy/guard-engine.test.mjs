@@ -54,3 +54,9 @@ test('starter contracts keep headers and enforce row structure without collectin
   assert.equal(checkExport(source, 'id;"item;name"\n2;next').passed, true);
   assert.throws(() => draftHeaderContract('id;item\n1', ';'), /column count/);
 });
+
+test('browser date-time verdict matches Java for a signed four-digit year', () => {
+  const rule = '{"integrations":[{"id":"calendar","required":["date"],"rules":{"date":{"type":"datetime"}}}]}';
+  assert.equal(checkExport(rule, 'date\n+2026-05-01T12:00Z\n').blocking, true);
+  assert.equal(checkExport(rule, 'date\n2026-05-01T12:00Z\n').passed, true);
+});

@@ -28,7 +28,12 @@ public final class Agents {
                     md.append("- **FAIL** ").append(r.get("integration")).append(": `").append(col).append("` removed\n");
                 }
             }
-            if (((List<?>) r.get("missing")).isEmpty()) { triage.add(Json.map("title", r.get("integration") + " has " + r.get("issueCount") + " rule findings", "detail", "Header is fine; value rules failed.", "action", "See the findings table for codes and record numbers.")); md.append("- **FAIL** ").append(r.get("integration")).append(": value rules\n"); }
+            if (((List<?>) r.get("missing")).isEmpty()) {
+                boolean order = ((List<?>) r.get("issues")).stream().anyMatch(issue -> "COLUMN_ORDER".equals(Json.object(issue).get("code")));
+                String cause = order ? "Column order differs from the contract." : "See the findings table for rule codes and record numbers.";
+                triage.add(Json.map("title", r.get("integration") + " has " + r.get("issueCount") + " rule findings", "detail", cause, "action", "See the findings table for codes and record numbers."));
+                md.append("- **FAIL** ").append(r.get("integration")).append(order ? ": column order\n" : ": rule findings\n");
+            }
         }
         if (failing.isEmpty()) md.append("All integrations satisfy their declared requirements.\n");
         boolean blocked = Boolean.TRUE.equals(report.get("blocking"));
@@ -57,7 +62,7 @@ public final class Agents {
             Map<String, Object> rule = new LinkedHashMap<>(); if (!type.equals("string")) rule.put("type", type);
             if (!empty && n > 0) rule.put("notEmpty", true);
             Set<String> distinct = new HashSet<>(vals); if (n >= 2 && distinct.size() == n && !empty && (type.equals("string") || type.equals("integer"))) rule.put("unique", true);
-            if (type.equals("string") && n >= 6 && distinct.size() <= 4) rule.put("enum", new ArrayList<>(new TreeSet<>(distinct)));
+            if (type.equals("string") && n >= 6 && !distinct.isEmpty() && distinct.size() <= 4) rule.put("enum", new ArrayList<>(new TreeSet<>(distinct)));
             if (type.equals("integer") && vals.stream().allMatch(v -> !v.startsWith("-"))) rule.put("min", BigDecimal.ZERO);
             if (!rule.isEmpty()) rules.put(t.header().get(i), rule);
         }

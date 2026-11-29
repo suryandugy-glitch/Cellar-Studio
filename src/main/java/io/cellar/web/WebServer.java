@@ -36,7 +36,7 @@ public final class WebServer implements AutoCloseable {
     private final WebConfig cfg; private final HttpServer server; private final ExecutorService executor;
     private final WorkspaceLock workspaceLock;
     private final AtomicBoolean closing = new AtomicBoolean();
-    private final Workspace workspace; private final Audit audit; private final Ai ai; private final Semaphore aiPermits = new Semaphore(2);
+    private final Workspace workspace; private final Audit audit; private final Vault vault; private final Ai ai; private final Semaphore aiPermits = new Semaphore(2);
     private final RateLimiter limiter = new RateLimiter(50_000);
     private final RateLimiter authLogLimiter = new RateLimiter(10_000);
     private final Object authFloodLock = new Object();
@@ -67,7 +67,7 @@ public final class WebServer implements AutoCloseable {
             }
             server = bound;
             Crypto crypto = Crypto.load(cfg.masterKeyEnv(), cfg.dataDir().toAbsolutePath().resolve("master.key"));
-            Vault vault = new Vault(cfg.dataDir(), crypto);
+            vault = new Vault(cfg.dataDir(), crypto);
             audit = new Audit(vault, crypto);
             workspace = new Workspace(vault);
             initializeRoutes();
@@ -138,7 +138,13 @@ public final class WebServer implements AutoCloseable {
         route("GET", "/api/config", true, SMALL, c -> workspace.config());
         route("PUT", "/api/config", true, CONFIG, this::saveConfig);
         route("GET", "/api/revisions", true, SMALL, c -> Json.map("revisions", workspace.revisions()));
-        route("POST", "/api/restore", true, SMALL, c -> { var r = workspace.restore(str(c.body, "hash"), ME); audit.log(ME, c.ip, "CONFIG_RESTORED", "revision " + str(c.body, "hash").substring(0, Math.min(12, str(c.body, "hash").length()))); return r; });
+        route("POST", "/api/restore", true, SMALL, c -> {
+            String hash = str(c.body, "hash");
+            String revision = str(c.body, "revision");
+            if (!revision.equals(workspace.config().get("revision"))) throw new Workspace.Conflict();
+            audit.log(ME, c.ip, "CONFIG_RESTORE_ATTEMPT", "revision " + hash.substring(0, Math.min(12, hash.length())));
+            return workspace.restore(hash, revision, ME);
+        });
         route("POST", "/api/ai", true, CONFIG, this::ai);
         heavyRoute("/api/check", CHECK, this::check);
         heavyRoute("/api/diff", DIFF, this::diff);
@@ -158,8 +164,12 @@ public final class WebServer implements AutoCloseable {
 
     private Object saveConfig(Ctx c) {
         if (!c.body.containsKey("config")) throw new InputError("config is required.");
-        var r = workspace.save(c.body.get("config"), str(c.body, "revision"), ME);
-        audit.log(ME, c.ip, "CONFIG_SAVED", "revision " + ((String) r.get("revision")).substring(0, 12)); return r;
+        String revision = str(c.body, "revision");
+        if (!revision.equals(workspace.config().get("revision"))) throw new Workspace.Conflict();
+        Object config = c.body.get("config");
+        Contract.parse(config instanceof String source ? source : Json.write(config));
+        audit.log(ME, c.ip, "CONFIG_SAVE_ATTEMPT", "revision " + revision.substring(0, 12));
+        return workspace.save(config, revision, ME);
     }
     private Object check(Ctx c) throws Exception {
         if (c.body.containsKey("advisory") && !(c.body.get("advisory") instanceof Boolean)) throw new InputError("advisory must be boolean.");
@@ -169,13 +179,19 @@ public final class WebServer implements AutoCloseable {
     /** One path for manual and automatic checks, so agents, history and the activity log never disagree. */
     private Map<String, Object> runCheck(String csv, boolean advisory, String ip, String source) {
         var result = new LinkedHashMap<>(Checker.check(workspace.contract(), csv, advisory));
+        audit.log(source, ip, "CHECK_ATTEMPT", "passed=" + result.get("passed") + " blocking=" + result.get("blocking") + " rows=" + result.get("rowsChecked"));
         List<?> base = workspace.record(result, source);
         result.put("agents", Agents.run(result, base));
-        audit.log(source, ip, "CHECK", "passed=" + result.get("passed") + " blocking=" + result.get("blocking") + " rows=" + result.get("rowsChecked"));
         return result;
     }
     // ---- inbox agent: drop a .csv into <data>/inbox (or CELLAR_INBOX) and it is checked automatically
-    private record FileStamp(java.nio.file.attribute.FileTime modified, long size, Object key) {}
+    private record FileStamp(long modified, long size, String key) {
+        List<Object> stored() { return List.of(modified, size, key); }
+        static FileStamp from(Object raw) {
+            List<Object> parts = Json.array(raw);
+            return new FileStamp(((Number) parts.get(0)).longValue(), ((Number) parts.get(1)).longValue(), (String) parts.get(2));
+        }
+    }
     private final List<Object> live = Collections.synchronizedList(new ArrayList<>());
     private final Map<String, FileStamp> seen = new HashMap<>();
     private Path inbox; private final long started = System.currentTimeMillis();
@@ -183,6 +199,8 @@ public final class WebServer implements AutoCloseable {
     private void startInbox() {
         String env = System.getenv("CELLAR_INBOX"); inbox = (env != null && !env.isBlank() ? Path.of(env) : cfg.dataDir().resolve("inbox")).toAbsolutePath();
         try { Files.createDirectories(inbox); } catch (IOException e) { System.err.println("WARNING  Inbox folder unavailable: " + inbox); return; }
+        Map<String, Object> saved = vault.read("inbox.enc");
+        if (saved != null) for (var entry : saved.entrySet()) seen.put(entry.getKey(), FileStamp.from(entry.getValue()));
         ScheduledExecutorService ex = Executors.newSingleThreadScheduledExecutor(r -> { Thread t = new Thread(r, "cellar-inbox"); t.setDaemon(true); return t; });
         ex.scheduleWithFixedDelay(this::inboxTick, 1, 2, TimeUnit.SECONDS); inboxPool = ex;
     }
@@ -197,7 +215,7 @@ public final class WebServer implements AutoCloseable {
                 try { attr = Files.readAttributes(p, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS); }
                 catch (IOException e) { continue; }
                 if (!attr.isRegularFile()) continue;
-                FileStamp stamp = new FileStamp(attr.lastModifiedTime(), attr.size(), attr.fileKey());
+                FileStamp stamp = new FileStamp(attr.lastModifiedTime().toMillis(), attr.size(), String.valueOf(attr.fileKey()));
                 if (stamp.equals(seen.get(name))) continue;
                 if (!checkPermits.tryAcquire()) break;
                 Map<String, Object> entry = new LinkedHashMap<>(); entry.put("file", name); entry.put("at", java.time.Instant.now().toString());
@@ -216,13 +234,19 @@ public final class WebServer implements AutoCloseable {
                 catch (RuntimeException e) { entry.put("error", "Could not check this file."); }
                 finally { checkPermits.release(); }
                 seen.put(name, stamp);
+                persistSeen();
                 synchronized (live) {
                     live.add(0, entry);
                     while (live.size() > 30) live.remove(live.size() - 1);
                 }
             }
-            seen.keySet().removeIf(name -> !Files.isRegularFile(inbox.resolve(name), LinkOption.NOFOLLOW_LINKS));
+            if (seen.keySet().removeIf(name -> !Files.isRegularFile(inbox.resolve(name), LinkOption.NOFOLLOW_LINKS))) persistSeen();
         } catch (Exception e) { /* folder briefly unavailable: try again next tick */ }
+    }
+    private void persistSeen() {
+        Map<String, Object> saved = new LinkedHashMap<>();
+        for (var entry : seen.entrySet()) saved.put(entry.getKey(), entry.getValue().stored());
+        vault.write("inbox.enc", saved);
     }
     private Object stats() {
         var h = workspace.history(); int blocked = 0, passed = 0; for (Object o : h) { var m = Json.object(o); if (Boolean.TRUE.equals(m.get("blocking"))) blocked++; if (Boolean.TRUE.equals(m.get("passed"))) passed++; }

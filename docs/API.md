@@ -19,10 +19,10 @@ route, method and requested headers. Protected requests still require
 | GET | `/api/ready` | Public | `{status: "ready"}` when serving and the data directory is writable |
 | GET | `/api/session` | Public | `{keyRequired, version, ai}` |
 | GET | `/api/demo` | Workspace | Sample contract and synthetic CSV exports |
-| GET | `/api/config` | Workspace | `{config, revision}` |
-| PUT | `/api/config` | Workspace | `{config, revision}` → current contract and new revision |
+| GET | `/api/config` | Workspace | `{config, source, revision}` |
+| PUT | `/api/config` | Workspace | `{config, revision}` → current contract and new revision. `config` accepts exact JSON text or an object |
 | GET | `/api/revisions` | Workspace | Saved revision metadata |
-| POST | `/api/restore` | Workspace | `{hash}` → restored contract and revision |
+| POST | `/api/restore` | Workspace | `{hash, revision}` → restored contract and revision |
 | POST | `/api/check` | Workspace | `{csv, advisory?}` → validation report and agent findings |
 | POST | `/api/diff` | Workspace | `{before, after}` → header changes and impacted integrations |
 | POST | `/api/scout` | Workspace | `{csv}` → suggested integration |
