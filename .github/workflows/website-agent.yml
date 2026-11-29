@@ -66,6 +66,7 @@ jobs:
         if: steps.credential.outputs.configured == 'true'
         run: |
           aider --model "$AIDER_MODEL" --yes --no-auto-commits --no-gitignore \
+            --map-tokens 0 \
             --no-check-update --no-show-release-notes \
             --chat-history-file /tmp/cellar-aider-chat.md \
             --input-history-file /tmp/cellar-aider-input.history \

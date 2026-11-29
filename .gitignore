@@ -11,3 +11,4 @@ master.key
 dist/
 
 node_modules/
+.aider.tags.cache.v*/
