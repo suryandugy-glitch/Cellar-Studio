@@ -95,6 +95,10 @@
       </div>
     </form>
     <section id="guard-results" class="guard-results" aria-label="Check results" hidden></section>
+    <div class="guard-insight-actions" id="report-insight-actions" hidden>
+      <div><strong>Report Copilot</strong><p>Get a fix checklist grounded in your check results. Only diagnostic codes and totals are shared—never CSV rows or field names.</p></div>
+      <button type="button" id="ask-ai-about-report" disabled>Explain findings</button>
+    </div>
     <section id="breakage-lab" class="guard-card guard-lab" aria-labelledby="breakage-lab-title">
       <header>
         <p class="guard-lab-eyebrow">Cellar Breakage Lab · Preview</p>
@@ -106,7 +110,9 @@
         <div class="guard-lab-actions">
           <button type="button" id="run-breakage-lab" disabled>Simulate breakage</button>
           <button type="button" id="download-breakage-lab" disabled>Download forecast JSON</button>
+          <button type="button" id="ask-ai-about-lab" disabled>Review blind spots</button>
         </div>
+        <p class="guard-insight-privacy">AI review opens a draft question. You decide whether to send the scenario types and outcomes; no header names or CSV rows are attached. A local checklist remains available if AI is offline.</p>
         <p id="breakage-lab-status" role="status">Check an export to enable the lab.</p>
         <div id="breakage-lab-results" hidden></div>
         <p class="guard-lab-disclaimer">This tests only the header rules declared in your contracts. “Unobserved” means no contract signal, not that a real customer import is safe. Row values and downstream application code are not analyzed.</p>

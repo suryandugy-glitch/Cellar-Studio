@@ -1,5 +1,6 @@
 import { findHelp, helpSources, siteGuide } from './assistant-search.js';
 import { AGENTS, chooseAgent } from './assistant-agents.js';
+import { sanitizeInsight, localInsightAdvice } from './assistant-insights.js';
 
 const base = new URL('./', import.meta.url);
 const page = location.pathname.split('/').pop() || 'index.html';
@@ -11,6 +12,7 @@ const inferredAgent = /guard-app|guard\.html|manual\.html/.test(contextPage) ? '
 let selectedAgent = chooseAgent(new URL(location.href).searchParams.get('agent') || inferredAgent);
 let lastQuestion = '';
 let publicIndex;
+let activeInsight = null;
 
 function element(tag, text, attributes = {}) {
   const node = document.createElement(tag);
@@ -39,6 +41,8 @@ for (const [id, agent] of Object.entries(AGENTS)) agentSelect.append(element('op
 agentSelect.value = selectedAgent;
 const agentDescription = element('p', AGENTS[selectedAgent].description, { class: 'site-assistant-agent-description' });
 agentPanel.append(agentLabel, agentSelect, agentDescription);
+const contextNotice = element('p', '', { class: 'site-assistant-context', role: 'note' });
+contextNotice.hidden = true;
 const suggestions = element('div', '', { class: 'site-assistant-suggestions', 'aria-label': 'Suggested questions' });
 const form = element('form', '', { class: 'site-assistant-form' });
 const field = element('textarea', '', { id: 'site-assistant-question', rows: '2', maxlength: '2000', required: '', placeholder: 'What would you like to figure out?' });
@@ -48,7 +52,7 @@ const privacy = element('p', 'Recent chat messages may be sent to the AI provide
 const controls = element('div', '', { class: 'site-assistant-input' });
 controls.append(field, send);
 form.append(element('label', 'Your question', { for: field.id }), controls, status, privacy);
-dialog.append(head, agentPanel, log, suggestions, form);
+dialog.append(head, agentPanel, contextNotice, log, suggestions, form);
 document.body.append(launch, dialog);
 
 if (location.hostname.endsWith('.github.io')) {
@@ -60,19 +64,46 @@ function showAgentPrompts() {
   suggestions.replaceChildren();
   for (const [label, question] of AGENTS[selectedAgent].prompts) {
     const button = element('button', label, { type: 'button' });
-    button.addEventListener('click', () => { field.value = question; form.requestSubmit(); });
+    button.addEventListener('click', () => {
+      field.value = question;
+      if (activeInsight) field.focus(); // Review any attached diagnostic summary before sending.
+      else form.requestSubmit();
+    });
     suggestions.append(button);
   }
 }
 showAgentPrompts();
 agentSelect.addEventListener('change', () => {
   selectedAgent = chooseAgent(agentSelect.value);
+  activeInsight = null;
+  contextNotice.hidden = true;
   history.length = 0;
   lastQuestion = '';
   log.replaceChildren(element('p', 'You are chatting with ' + AGENTS[selectedAgent].label + '. Ask a question or choose a suggestion.'));
   suggestions.hidden = false;
   showAgentPrompts();
   status.textContent = '';
+});
+
+// The user controls when to send. The event contains aggregate diagnostic codes,
+// never raw CSV cells, header labels, customer records, or integration names.
+window.addEventListener('cellar:insight', ({ detail }) => {
+  const insight = sanitizeInsight(detail?.insight);
+  if (!insight || !['report', 'lab'].includes(detail?.agent)) return;
+  selectedAgent = chooseAgent(detail.agent);
+  agentSelect.value = selectedAgent;
+  activeInsight = insight;
+  history.length = 0;
+  lastQuestion = '';
+  log.replaceChildren(element('p', 'Review the suggested question before you share this diagnostic summary.'));
+  showAgentPrompts();
+  suggestions.hidden = false;
+  contextNotice.textContent = 'Attached: counts and diagnostic codes only. CSV rows, field names, and integration names are not sent. Review your question, then choose Ask to send it.';
+  contextNotice.hidden = false;
+  field.value = typeof detail.question === 'string' ? detail.question.slice(0, 2000) : '';
+  status.textContent = '';
+  if (!dialog.open) dialog.showModal();
+  field.focus();
 });
 
 function addMessage(label, text, sources = [], role = 'answer') {
@@ -93,6 +124,7 @@ function addMessage(label, text, sources = [], role = 'answer') {
 }
 
 async function getGuide(question) {
+  if (activeInsight) return { mode: 'local', answer: localInsightAdvice(activeInsight), sources: [] };
   if (!publicIndex) {
     publicIndex = fetch(new URL('assistant-index.json', base)).then(response => {
       if (!response.ok) throw new Error('Site guide unavailable.');
@@ -109,12 +141,15 @@ async function getAnswer(question) {
       const response = await fetch(new URL('api/site-assistant', base), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question, history, page: contextPage, agent: selectedAgent }),
+        body: JSON.stringify({ question, history, page: contextPage, agent: selectedAgent, insight: activeInsight }),
         signal: AbortSignal.timeout(13_000),
       });
       if (response.ok) {
         const result = await response.json();
-        if (typeof result.answer === 'string') return result;
+        if (typeof result.answer === 'string') {
+          return result.mode === 'ai' ? result : activeInsight
+            ? { mode: 'local', answer: localInsightAdvice(activeInsight), sources: result.sources || [] } : result;
+        }
       }
     } catch {
       // The public guide is also available without the model endpoint.
@@ -129,6 +164,8 @@ dialog.addEventListener('close', () => launch.focus());
 reset.addEventListener('click', () => {
   history.length = 0;
   lastQuestion = '';
+  activeInsight = null;
+  contextNotice.hidden = true;
   log.replaceChildren(element('p', 'New chat with ' + AGENTS[selectedAgent].label + '.'));
   suggestions.hidden = false;
   field.value = '';
@@ -156,8 +193,9 @@ form.addEventListener('submit', async event => {
   try {
     const result = await getAnswer(question);
     const ai = result.mode === 'ai';
-    const answer = ai ? result.answer : 'AI chat is unavailable right now. Here’s what the site guide found.\n\n' + result.answer;
-    addMessage(ai ? AGENTS[selectedAgent].label : 'Site guide', answer, result.sources);
+    const local = result.mode === 'local';
+    const answer = ai || local ? result.answer : 'AI chat is unavailable right now. Here’s what the site guide found.\n\n' + result.answer;
+    addMessage(ai ? AGENTS[selectedAgent].label + ' · AI response' : local ? 'Local diagnostic guide' : 'Site guide', answer, result.sources);
     history.push({ role: 'user', content: question });
     if (ai) history.push({ role: 'assistant', content: result.answer.slice(0, 2800) });
     if (history.length > 6) history.splice(0, history.length - 6);

@@ -71,7 +71,9 @@ assert.match(guard, /releases\/download\/guard-v3\.2\.0\/Cellar-Guard-Windows-x6
 const guardApp = await readFile(resolve(root, 'guard-app.html'), 'utf8');
 assert.match(guardApp, /id="breakage-lab"/);
 assert.match(guardApp, /id="run-breakage-lab"/);
-for (const moduleName of ['guard-app.js', 'guard-worker.js', 'guard-breakage-lab.js']) {
+assert.match(guardApp, /id="ask-ai-about-report"/);
+assert.match(guardApp, /id="ask-ai-about-lab"/);
+for (const moduleName of ['guard-app.js', 'guard-worker.js', 'guard-breakage-lab.js', 'assistant-insights.js']) {
   await access(resolve(root, moduleName));
 }
 assert.match(await readFile(resolve(root, 'guard-worker.js'), 'utf8'), /guard-breakage-lab\.js/);

@@ -1,4 +1,5 @@
 import { headerProbeCsv } from './guard-breakage-lab.js';
+import { reportInsight, labInsight } from './assistant-insights.js';
 
 const form = document.querySelector('#guard-form');
 const status = document.querySelector('#guard-status');
@@ -25,6 +26,9 @@ const labRun = document.querySelector('#run-breakage-lab');
 const labDownload = document.querySelector('#download-breakage-lab');
 const labStatus = document.querySelector('#breakage-lab-status');
 const labResults = document.querySelector('#breakage-lab-results');
+const reportInsightActions = document.querySelector('#report-insight-actions');
+const reportAsk = document.querySelector('#ask-ai-about-report');
+const labAsk = document.querySelector('#ask-ai-about-lab');
 const rulesKey = 'cellar-guard-saved-rules';
 let worker;
 let report;
@@ -55,8 +59,11 @@ function clearReport() {
   results.hidden = true;
   results.replaceChildren();
   download.disabled = true;
+  reportAsk.disabled = true;
+  reportInsightActions.hidden = true;
   labRun.disabled = true;
   labDownload.disabled = true;
+  labAsk.disabled = true;
   labResults.replaceChildren();
   labResults.hidden = true;
   labStatus.textContent = 'Check an export to enable the lab.';
@@ -143,6 +150,8 @@ function showReport(report, focus) {
     results.append(panel);
   }
   results.hidden = false;
+  reportAsk.disabled = false;
+  reportInsightActions.hidden = false;
   labRun.disabled = false;
   labStatus.textContent = 'Ready to simulate header changes against ' + report.results.length + ' integration contracts.';
   if (focus) heading.focus();
@@ -254,6 +263,26 @@ function showForecast(data) {
   labResults.hidden = false;
 }
 
+reportAsk.addEventListener('click', () => {
+  const insight = reportInsight(report);
+  if (!insight) return;
+  window.dispatchEvent(new CustomEvent('cellar:insight', { detail: {
+    agent: 'report',
+    question: 'Explain the issues in this diagnostic summary, prioritize safe fixes, and explain how I can verify the next check.',
+    insight,
+  } }));
+});
+
+labAsk.addEventListener('click', () => {
+  const insight = labInsight(forecast);
+  if (!insight) return;
+  window.dispatchEvent(new CustomEvent('cellar:insight', { detail: {
+    agent: 'lab',
+    question: 'Review these synthetic header-probe outcomes, prioritize any unobserved changes, and recommend contract safeguards without assuming downstream software was tested.',
+    insight,
+  } }));
+});
+
 labRun.addEventListener('click', () => {
   if (worker || !report) return;
   try {
@@ -262,6 +291,7 @@ labRun.addEventListener('click', () => {
     runningLab = true;
     forecast = undefined;
     labDownload.disabled = true;
+    labAsk.disabled = true;
     labResults.replaceChildren();
     labResults.hidden = true;
     labRun.disabled = true;
@@ -279,6 +309,7 @@ labRun.addEventListener('click', () => {
       forecast = data.forecast;
       showForecast(forecast);
       labDownload.disabled = false;
+      labAsk.disabled = false;
       labStatus.textContent = 'Forecast ready: ' + forecast.scenarios.length + ' synthetic header probes, no CSV rows copied.';
     }, { once: true });
     active.addEventListener('error', () => {

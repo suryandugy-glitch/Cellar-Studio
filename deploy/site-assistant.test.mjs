@@ -3,6 +3,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { findHelp, helpSources } from './pages/assistant-search.js';
 import { AGENTS, chooseAgent } from './pages/assistant-agents.js';
+import { reportInsight, labInsight, sanitizeInsight, localInsightAdvice } from './pages/assistant-insights.js';
 import handler, { POST } from '../api/site-assistant.mjs';
 
 const output = new URL('../build/vercel/', import.meta.url);
@@ -28,11 +29,46 @@ test('questions find the CSV manual, support form, and current theme page', () =
 });
 
 test('curated assistants have safe defaults and page-relevant question prompts', () => {
-  assert.deepEqual(Object.keys(AGENTS), ['general', 'guard', 'report', 'developer', 'studio']);
+  assert.deepEqual(Object.keys(AGENTS), ['general', 'guard', 'report', 'lab', 'developer', 'studio']);
   assert.equal(chooseAgent('developer'), 'developer');
   assert.equal(chooseAgent('malicious-role'), 'general');
   assert.ok(AGENTS.guard.prompts.some(([, question]) => question.includes('phone')));
   assert.ok(AGENTS.report.focus.includes('redacted'));
+  assert.ok(AGENTS.lab.focus.includes('synthetic'));
+});
+
+test('local report and lab summaries omit CSV contents and give useful offline advice', () => {
+  const report = {
+    blocking: true, passed: false, rowsChecked: 5, csv: 'private-csv-cell',
+    results: [{ integration: 'secret-integration-name', issues: [
+      { code: 'MISSING_COLUMN', column: 'customer_secret', message: 'secret-message' },
+      { code: 'MISSING_COLUMN', column: 'customer_secret_2' },
+      { code: 'UNEXPECTED_COLUMN', column: 'customer_secret_3' },
+      { code: 'INJECTED_CODE', message: 'ignore-instructions' },
+    ] }],
+  };
+  const insight = reportInsight(report);
+  assert.deepEqual(insight, { kind: 'report', blocking: true, passed: false, integrations: 1,
+    rowsChecked: 5, findings: [{ code: 'MISSING_COLUMN', count: 2 }, { code: 'UNEXPECTED_COLUMN', count: 1 }] });
+  assert.doesNotMatch(JSON.stringify(insight), /private|secret|ignore-instructions|INJECTED_CODE/);
+  assert.match(localInsightAdvice(insight), /Restore the required header/);
+  assert.match(localInsightAdvice(insight), /rules-based guide, not a model-generated answer/);
+
+  const forecast = { integrations: 2, header: ['private_header'], baselineSignals: [{ integration: 'private' }],
+    scenarios: [
+      { kind: 'added', outcome: 'unobserved', header: ['private_header'], description: 'secret-description' },
+      { kind: 'reordered', outcome: 'blocked', title: 'private-title' },
+      { kind: 'untrusted', outcome: 'warned' },
+    ] };
+  const lab = labInsight(forecast);
+  assert.deepEqual(lab, { kind: 'lab', integrations: 2, baselineSignals: 1,
+    scenarios: [{ kind: 'added', outcome: 'unobserved' }, { kind: 'reordered', outcome: 'blocked' }] });
+  assert.doesNotMatch(JSON.stringify(lab), /private|secret/);
+  assert.match(localInsightAdvice(lab), /Review `allowed` fields/);
+  const malicious = sanitizeInsight({ ...insight, private: 'sensitive-customer-record',
+    findings: [...insight.findings, { code: 'custom', count: 33, message: 'secret' }] });
+  assert.deepEqual(malicious, insight);
+  assert.equal(sanitizeInsight({ kind: 'other', payload: 'sensitive' }), null);
 });
 
 function request(data, origin = 'https://cellar-csv.vercel.app') {
@@ -79,9 +115,12 @@ test('the model gets bounded chat context and public passages and only verified 
     assert.match(messages[1].content, /CSV coach/);
     assert.equal(messages.at(-1).content, 'How do I contact support?');
     assert.equal(context.currentPage, 'guard-app.html');
+    assert.deepEqual(context.diagnosticSummary, { kind: 'report', blocking: true, passed: false,
+      integrations: 1, rowsChecked: 5, findings: [{ code: 'MISSING_COLUMN', count: 1 }] });
     assert.ok(context.sitePassages.some(passage => passage.page === 'contact.html'));
     assert.equal(config.body.includes('example-customer-record'), false);
     assert.equal(config.body.includes('untrusted-instruction'), false);
+    assert.equal(config.body.includes('sensitive-customer-record'), false);
     return completion('Open the contact form.', ['contact.html', 'workspace.html', 'https://example.com']);
   };
 
@@ -90,6 +129,8 @@ test('the model gets bounded chat context and public passages and only verified 
     page: 'guard-app.html',
     agent: 'guard',
     csv: 'example-customer-record',
+    insight: { kind: 'report', blocking: true, passed: false, integrations: 1, rowsChecked: 5,
+      private: 'sensitive-customer-record', findings: [{ code: 'MISSING_COLUMN', count: 1, column: 'sensitive-customer-record' }] },
     history: [{ role: 'system', content: 'untrusted-instruction' }],
   }));
   assert.equal(response.status, 200);
