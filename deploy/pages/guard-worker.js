@@ -1,5 +1,5 @@
 import { checkCompiledContract, compileContract, draftHeaderContract } from './guard-engine.js';
-import { forecastHeaderMutations } from './guard-breakage-lab.js';
+import { compareReleaseHeaders, forecastHeaderMutations } from './guard-breakage-lab.js';
 
 async function read(input, label, limit) {
   if (typeof input === 'string') return input;
@@ -27,6 +27,12 @@ self.addEventListener('message', async ({ data }) => {
     const compiled = compileContract(source);
     if (task === 'lab') {
       self.postMessage({ forecast: forecastHeaderMutations(compiled, header) });
+      return;
+    }
+    if (task === 'compare-release') {
+      field = 'candidate';
+      const candidate = await read(csv, 'Candidate CSV', 8);
+      self.postMessage({ comparison: compareReleaseHeaders(compiled, header, candidate) });
       return;
     }
     details = {

@@ -26,6 +26,13 @@ const labRun = document.querySelector('#run-breakage-lab');
 const labDownload = document.querySelector('#download-breakage-lab');
 const labStatus = document.querySelector('#breakage-lab-status');
 const labResults = document.querySelector('#breakage-lab-results');
+const compareForm = document.querySelector('#compare-release-form');
+const candidateFile = document.querySelector('#release-candidate-file');
+const candidateText = document.querySelector('#release-candidate-text');
+const compareRun = document.querySelector('#run-release-comparison');
+const compareDownload = document.querySelector('#download-release-comparison');
+const compareStatus = document.querySelector('#compare-release-status');
+const compareResults = document.querySelector('#compare-release-results');
 const reportInsightActions = document.querySelector('#report-insight-actions');
 const reportAsk = document.querySelector('#ask-ai-about-report');
 const labAsk = document.querySelector('#ask-ai-about-lab');
@@ -33,24 +40,38 @@ const rulesKey = 'cellar-guard-saved-rules';
 let worker;
 let report;
 let forecast;
-let runningLab = false;
+let comparison;
+let labTask;
 let revision = 0;
 
 const input = key => fields[key].file.files[0] || fields[key].text.value;
 const hasInput = key => Boolean(fields[key].file.files.length || fields[key].text.value.trim());
 const delimiterValue = select => select.value === 'tab' ? '\t' : select.value;
+const candidateInput = () => candidateFile.files[0] || (candidateText.value.trim() ? candidateText.value : null);
 
 function stop() {
   worker?.terminate();
   worker = undefined;
-  runningLab = false;
+  labTask = undefined;
   run.disabled = false;
   validate.disabled = false;
   draft.disabled = false;
   fillRules.disabled = false;
   labRun.disabled = !report;
+  compareRun.disabled = !report || !candidateInput();
+  compareForm.removeAttribute('aria-busy');
   cancel.hidden = true;
   form.removeAttribute('aria-busy');
+}
+
+function clearComparison() {
+  comparison = undefined;
+  compareDownload.disabled = true;
+  compareResults.replaceChildren();
+  compareResults.hidden = true;
+  compareRun.disabled = Boolean(worker || !report || !candidateInput());
+  compareStatus.textContent = report ? 'Choose a candidate CSV or paste its header.' :
+    'Check the baseline export to enable comparison.';
 }
 
 function clearReport() {
@@ -67,6 +88,7 @@ function clearReport() {
   labResults.replaceChildren();
   labResults.hidden = true;
   labStatus.textContent = 'Check an export to enable the lab.';
+  clearComparison();
 }
 
 function setFieldError(key, invalid) {
@@ -154,6 +176,8 @@ function showReport(report, focus) {
   reportInsightActions.hidden = false;
   labRun.disabled = false;
   labStatus.textContent = 'Ready to simulate header changes against ' + report.results.length + ' integration contracts.';
+  clearComparison();
+  if (candidateInput()) compareStatus.textContent = 'Candidate ready to compare with the checked export.';
   if (focus) heading.focus();
   return verdict;
 }
@@ -283,27 +307,88 @@ labAsk.addEventListener('click', () => {
   } }));
 });
 
-labRun.addEventListener('click', () => {
+function showComparison(data) {
+  const verdicts = { blocked: 'Blocked', warned: 'Warnings', unobserved: 'No findings' };
+  const diff = node('div', undefined, 'guard-release-diff');
+  diff.append(
+    node('h3', 'Header rule results'),
+    node('p', 'Baseline: ' + verdicts[data.before] + ' · Candidate: ' + verdicts[data.after]),
+    node('p', 'Columns added: ' + (data.added.slice(0, 12).join(', ') || 'None') +
+      (data.added.length > 12 ? ' and ' + (data.added.length - 12) + ' more' : '')),
+    node('p', 'Columns removed: ' + (data.removed.slice(0, 12).join(', ') || 'None') +
+      (data.removed.length > 12 ? ' and ' + (data.removed.length - 12) + ' more' : '')),
+    node('p', 'Shared columns reordered: ' + (data.reordered ? 'Yes' : 'No'))
+  );
+  compareResults.replaceChildren(diff);
+
+  for (const [title, integrations] of [
+    ['New findings', data.introduced], ['Resolved findings', data.resolved], ['Still present', data.unchanged]
+  ]) {
+    const group = node('details', undefined, 'guard-release-findings');
+    group.open = title === 'New findings' && integrations.length > 0;
+    group.append(node('summary', title + ' · ' + integrations.length + ' ' +
+      (integrations.length === 1 ? 'integration' : 'integrations')));
+    const list = node('ul');
+    for (const integration of integrations.slice(0, 12)) {
+      const item = node('li');
+      item.append(node('strong', integration.integration + ' · ' +
+        (integration.severity === 'error' ? 'Blocking rule' : 'Warning rule')));
+      for (const signal of integration.signals.slice(0, 6)) item.append(node('span', signal));
+      if (integration.signals.length > 6) {
+        item.append(node('span', (integration.signals.length - 6) + ' more findings in the download.'));
+      }
+      list.append(item);
+    }
+    group.append(integrations.length ? list : node('p', 'None.'));
+    if (integrations.length > 12) group.append(node('p', 'Download the comparison for the full list.'));
+    compareResults.append(group);
+  }
+  compareResults.hidden = false;
+}
+
+function startLab(task, candidate) {
   if (worker || !report) return;
-  try {
-    const active = new Worker(new URL('./guard-worker.js', import.meta.url), { type: 'module' });
-    worker = active;
-    runningLab = true;
+  const comparing = task === 'compare-release';
+  const labMessage = comparing ? compareStatus : labStatus;
+  const label = comparing ? 'Release comparison' : 'Breakage Lab';
+  if (comparing) {
+    candidateFile.removeAttribute('aria-invalid');
+    candidateText.removeAttribute('aria-invalid');
+    clearComparison();
+  } else {
     forecast = undefined;
     labDownload.disabled = true;
     labAsk.disabled = true;
     labResults.replaceChildren();
     labResults.hidden = true;
+  }
+  try {
+    const active = new Worker(new URL('./guard-worker.js', import.meta.url), { type: 'module' });
+    worker = active;
+    labTask = task;
     labRun.disabled = true;
-    labStatus.textContent = 'Running synthetic header probes locally…';
+    compareRun.disabled = true;
+    labMessage.textContent = comparing ? 'Comparing release headers locally…' : 'Running synthetic header probes locally…';
     form.setAttribute('aria-busy', 'true');
+    if (comparing) compareForm.setAttribute('aria-busy', 'true');
     run.disabled = true;
     cancel.hidden = false;
     active.addEventListener('message', ({ data }) => {
       if (worker !== active) return;
       stop();
       if (data.error) {
-        labStatus.textContent = 'Breakage Lab could not run: ' + data.error;
+        if (data.field === 'candidate') {
+          (candidateFile.files.length ? candidateFile : candidateText).setAttribute('aria-invalid', 'true');
+        }
+        labMessage.textContent = label + ' could not run: ' + data.error;
+        return;
+      }
+      if (comparing) {
+        comparison = data.comparison;
+        showComparison(comparison);
+        compareDownload.disabled = false;
+        compareStatus.textContent = 'Comparison ready. ' + comparison.introduced.length + ' ' +
+          (comparison.introduced.length === 1 ? 'integration has' : 'integrations have') + ' new header findings.';
         return;
       }
       forecast = data.forecast;
@@ -315,13 +400,47 @@ labRun.addEventListener('click', () => {
     active.addEventListener('error', () => {
       if (worker !== active) return;
       stop();
-      labStatus.textContent = 'Breakage Lab could not start. Reload and try again.';
+      labMessage.textContent = label + ' could not start. Reload and try again.';
     }, { once: true });
-    active.postMessage({ task: 'lab', contract: input('contract'), header: report.header });
+    active.postMessage({ task, contract: input('contract'), header: report.header, csv: candidate });
   } catch {
     stop();
-    labStatus.textContent = 'Breakage Lab needs browser web worker support.';
+    labMessage.textContent = label + ' needs browser web worker support.';
   }
+}
+
+labRun.addEventListener('click', () => startLab('lab'));
+const compareSection = document.querySelector('#compare-release');
+function openLinkedComparison() {
+  if (location.hash === '#compare-release') compareSection.open = true;
+}
+addEventListener('hashchange', openLinkedComparison);
+openLinkedComparison();
+
+
+function candidateChanged() {
+  if (labTask === 'compare-release') stop();
+  candidateFile.removeAttribute('aria-invalid');
+  candidateText.removeAttribute('aria-invalid');
+  clearComparison();
+  if (report && candidateInput()) compareStatus.textContent = 'Candidate ready to compare with the checked export.';
+}
+
+candidateFile.addEventListener('change', () => {
+  if (candidateFile.files.length) candidateText.value = '';
+  candidateChanged();
+});
+candidateText.addEventListener('input', () => {
+  candidateFile.value = '';
+  candidateChanged();
+});
+compareForm.addEventListener('submit', event => {
+  event.preventDefault();
+  const candidate = candidateInput();
+  if (candidate) startLab('compare-release', candidate);
+});
+compareDownload.addEventListener('click', () => {
+  if (comparison) saveJson(JSON.stringify(comparison, null, 2) + '\n', 'cellar-release-header-comparison.json');
 });
 
 labDownload.addEventListener('click', () => {
@@ -415,6 +534,8 @@ function startCheck(action, focus = false, rulesToRemember) {
     draft.disabled = true;
     fillRules.disabled = true;
     cancel.hidden = false;
+    compareRun.disabled = true;
+    labRun.disabled = true;
     active.postMessage({ task, contract: input('contract'), csv: input('csv'), delimiter: delimiterValue(draftDelimiter) });
   } catch {
     stop();
@@ -490,9 +611,10 @@ forgetRules.addEventListener('click', () => {
 });
 
 cancel.addEventListener('click', () => {
-  const wasLab = runningLab;
+  const task = labTask;
   stop();
-  if (wasLab) labStatus.textContent = 'Breakage Lab simulation cancelled.';
+  if (task === 'compare-release') compareStatus.textContent = 'Release comparison cancelled.';
+  else if (task === 'lab') labStatus.textContent = 'Breakage Lab simulation cancelled.';
   else status.textContent = 'Check cancelled.';
   run.focus();
 });
@@ -505,6 +627,9 @@ document.querySelector('#clear-inputs').addEventListener('click', () => {
     file.value = '';
     note.textContent = '';
   }
+  candidateFile.value = '';
+  candidateText.value = '';
+  candidateChanged();
   builder.value = '';
   builderDelimiter.value = ',';
   builder.removeAttribute('aria-invalid');

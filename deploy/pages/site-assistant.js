@@ -13,6 +13,7 @@ let selectedAgent = chooseAgent(new URL(location.href).searchParams.get('agent')
 let lastQuestion = '';
 let publicIndex;
 let activeInsight = null;
+let conversation = 0;
 
 function element(tag, text, attributes = {}) {
   const node = document.createElement(tag);
@@ -85,11 +86,19 @@ agentSelect.addEventListener('change', () => {
   status.textContent = '';
 });
 
+function readyForQuestion() {
+  status.textContent = '';
+  send.disabled = false;
+  reset.disabled = false;
+  agentSelect.disabled = false;
+}
+
 // The user controls when to send. The event contains aggregate diagnostic codes,
 // never raw CSV cells, header labels, customer records, or integration names.
 window.addEventListener('cellar:insight', ({ detail }) => {
   const insight = sanitizeInsight(detail?.insight);
   if (!insight || !['report', 'lab'].includes(detail?.agent)) return;
+  conversation++;
   selectedAgent = chooseAgent(detail.agent);
   agentSelect.value = selectedAgent;
   activeInsight = insight;
@@ -101,7 +110,7 @@ window.addEventListener('cellar:insight', ({ detail }) => {
   contextNotice.textContent = 'Attached: counts and diagnostic codes only. CSV rows, field names, and integration names are not sent. Review your question, then choose Ask to send it.';
   contextNotice.hidden = false;
   field.value = typeof detail.question === 'string' ? detail.question.slice(0, 2000) : '';
-  status.textContent = '';
+  readyForQuestion();
   if (!dialog.open) dialog.showModal();
   field.focus();
 });
@@ -183,6 +192,7 @@ form.addEventListener('submit', async event => {
   event.preventDefault();
   const question = field.value.trim();
   if (!question || send.disabled) return;
+  const submittedConversation = conversation;
   addMessage('You', question, [], 'question');
   field.value = '';
   send.disabled = true;
@@ -192,6 +202,7 @@ form.addEventListener('submit', async event => {
   status.textContent = 'Preparing a reply…';
   try {
     const result = await getAnswer(question);
+    if (submittedConversation !== conversation) return;
     const ai = result.mode === 'ai';
     const local = result.mode === 'local';
     const answer = ai || local ? result.answer : 'AI chat is unavailable right now. Here’s what the site guide found.\n\n' + result.answer;
@@ -201,14 +212,12 @@ form.addEventListener('submit', async event => {
     if (history.length > 6) history.splice(0, history.length - 6);
     lastQuestion = question;
   } catch {
+    if (submittedConversation !== conversation) return;
     addMessage('Site guide', 'AI chat and the site guide could not load. You can still open the manual or contact support.', [
       { page: 'manual.html', label: 'Cellar Guard manual' },
       { page: 'contact.html', label: 'Contact support' },
     ]);
   } finally {
-    status.textContent = '';
-    send.disabled = false;
-    reset.disabled = false;
-    agentSelect.disabled = false;
+    if (submittedConversation === conversation) readyForQuestion();
   }
 });
