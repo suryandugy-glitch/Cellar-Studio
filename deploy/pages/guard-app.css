@@ -10,7 +10,7 @@ html[data-theme="dark"] .guard-app {
 }
 .guard-app *, .guard-app *::before, .guard-app *::after {box-sizing:border-box}
 .guard-app [hidden]{display:none!important}
-.guard-app :is(a,button,input,textarea,summary):focus-visible{outline:3px solid #8350ee;outline-offset:4px}
+.guard-app :is(a,button,input,textarea,select,summary):focus-visible{outline:3px solid #8350ee;outline-offset:4px}
 .guard-wrap{width:min(1120px,calc(100% - 40px));margin-inline:auto}
 .guard-skip{position:absolute;top:8px;left:8px;z-index:3;transform:translateY(-160%);padding:10px;background:var(--guard-surface);color:inherit}
 .guard-skip:focus{transform:none}
