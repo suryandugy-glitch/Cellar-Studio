@@ -15,7 +15,7 @@ const fields = Object.fromEntries(['contract', 'csv'].map(key => [key, {
   file: document.querySelector('#' + key + '-file'),
   text: document.querySelector('#' + key + '-text'),
   note: document.querySelector('#' + key + '-file-status')
-}]));
+}]]);
 const validate = document.querySelector('#validate-contract');
 const saveContract = document.querySelector('#download-contract');
 const draft = document.querySelector('#draft-contract');
@@ -597,7 +597,7 @@ getSample('./samples/contract.json').then(text => {
   fields.contract.text.value = text;
   fields.contract.note.textContent = 'Example contract loaded.';
 }).catch(() => {
-  if (!revision) status.textContent = 'Enter the required columns or import a JSON contract to begin.';
+  if (!revision) status.textContent = 'Enter your import rules or import a JSON contract to begin.';
 });
 
 form.addEventListener('submit', event => {
@@ -663,7 +663,7 @@ cancel.addEventListener('click', () => {
   stop();
   if (task === 'compare-release') compareStatus.textContent = 'Release comparison cancelled.';
   else if (task === 'lab') labStatus.textContent = 'Breakage Lab simulation cancelled.';
-  else status.textContent = 'Check cancelled.';
+  else status.textContent = 'Export check cancelled.';
   run.focus();
 });
 
