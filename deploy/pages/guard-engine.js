@@ -20,7 +20,8 @@ function name(value) {
 function names(values, label, minimum = 1, maximum = 1000) {
   requireInput(Array.isArray(values) && values.length >= minimum && values.length <= maximum && values.every(name),
     label + ' must contain ' + minimum + '–' + maximum + ' valid names.');
-  return [...new Set(values)];
+  requireInput(new Set(values).size === values.length, label + ' must not contain duplicate names.');
+  return [...values];
 }
 
 function optional(value, key, fallback, valid) {
