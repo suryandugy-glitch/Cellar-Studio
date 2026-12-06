@@ -78,7 +78,7 @@ test('contracts reject duplicate names instead of silently normalizing them', ()
   assert.throws(() => compileContract(duplicateOrder), /order must not contain duplicate names/);
   assert.throws(() => compileContract(duplicateEnum), /enum must not contain duplicate names/);
   assert.throws(() => compileContract(duplicateKeyColumns), /Each uniqueKeys group must not contain duplicate names/);
-  assert.equal(checkExport('{"integrations":[{"id":"orders","required":["id","sku"]}]}', 'id,sku\\n1,A').passed, true);
+  assert.equal(checkExport('{"integrations":[{"id":"orders","required":["id","sku"]}]}', 'id,sku\n1,A').passed, true);
 });
 
 test('invalid bounds and duplicate JSON keys fail closed', () => {
