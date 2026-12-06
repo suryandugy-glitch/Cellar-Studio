@@ -65,6 +65,22 @@ test('structure checking catches truncated rows and malformed CSV quoting', () =
   assert.equal(checkExport(strict, 'id,name\n1,"two\nlines"').rowsChecked, 1);
 });
 
+
+test('contracts reject duplicate names instead of silently normalizing them', () => {
+  const duplicateRequired = '{"integrations":[{"id":"orders","required":["id","id"]}]}';
+  const duplicateAllowed = '{"integrations":[{"id":"orders","required":["id"],"allowed":["id","id"]}]}';
+  const duplicateOrder = '{"integrations":[{"id":"orders","required":["id"],"order":["id","id"]}]}';
+  const duplicateEnum = '{"integrations":[{"id":"orders","required":["status"],"rules":{"status":{"enum":["open","open"]}}}]}';
+  const duplicateKeyColumns = '{"integrations":[{"id":"orders","required":["id","sku"],"uniqueKeys":[["id","id"]]}]}';
+
+  assert.throws(() => compileContract(duplicateRequired), /required must not contain duplicate names/);
+  assert.throws(() => compileContract(duplicateAllowed), /allowed must not contain duplicate names/);
+  assert.throws(() => compileContract(duplicateOrder), /order must not contain duplicate names/);
+  assert.throws(() => compileContract(duplicateEnum), /enum must not contain duplicate names/);
+  assert.throws(() => compileContract(duplicateKeyColumns), /Each uniqueKeys group must not contain duplicate names/);
+  assert.equal(checkExport('{"integrations":[{"id":"orders","required":["id","sku"]}]}', 'id,sku\\n1,A').passed, true);
+});
+
 test('invalid bounds and duplicate JSON keys fail closed', () => {
   assert.throws(() => checkExport('{"validateRows":true,"validateRows":false,"integrations":[]}', 'a'), /duplicate property/);
   const fakeBound = '{"integrations":[{"id":"a","required":["x"],"rules":{"x":{"type":"integer","min":{"source":"0"}}}}]}';
