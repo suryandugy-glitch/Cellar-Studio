@@ -612,7 +612,7 @@ fillRules.addEventListener('click', () => startCheck('fill'));
 
 builder.addEventListener('input', () => builder.removeAttribute('aria-invalid'));
 document.querySelector('#apply-rules').addEventListener('click', () => {
-  const required = builder.value.split(/\r?\n/).filter(column => column.trim());
+  const required = builder.value.split(/\r?\n/).map(column => column.trim()).filter(Boolean);
   if (!required.length) {
     builder.setAttribute('aria-invalid', 'true');
     status.textContent = 'Enter at least one required column.';
