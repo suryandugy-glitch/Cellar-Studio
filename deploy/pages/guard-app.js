@@ -159,14 +159,17 @@ function showReport(report, focus) {
   const banner = node('div', undefined, 'guard-verdict ' + (report.blocking ? 'guard-blocked' : report.passed ? 'guard-passed' : 'guard-warning'));
   const heading = node('h2', verdict);
   heading.tabIndex = -1;
-  const scope = report.rowsChecked === null ? 'Headers checked' : report.rowsChecked.toLocaleString() + ' data records checked';
-  banner.append(heading, node('p', scope + ' · ' + report.results.length + ' integrations'));
+  const scope = report.rowsChecked === null ? 'Headers checked'
+    : report.rowsChecked === 1 ? '1 data record checked'
+    : report.rowsChecked.toLocaleString() + ' data records checked';
+  const integrationTotal = report.results.length;
+  banner.append(heading, node('p', scope + ' · ' + integrationTotal + (integrationTotal === 1 ? ' integration' : ' integrations')));
   results.replaceChildren(banner);
   for (const integration of report.results) {
     const panel = node('details', undefined, 'guard-result-card');
     panel.open = integration.issueCount > 0;
     const label = integration.issueCount ? (integration.severity === 'warning' ? 'WARN' : 'FAIL') : 'PASS';
-    panel.append(node('summary', label + ' · ' + integration.integration + ' · ' + integration.issueCount + ' findings'),
+    panel.append(node('summary', label + ' · ' + integration.integration + ' · ' + integration.issueCount + (integration.issueCount === 1 ? ' finding' : ' findings')),
       node('p', 'Owner: ' + integration.owner));
     const visibleFindings = integration.issues.slice(0, 12);
     if (visibleFindings.length) {
@@ -189,7 +192,7 @@ function showReport(report, focus) {
   reportAsk.disabled = false;
   reportInsightActions.hidden = false;
   labRun.disabled = false;
-  labStatus.textContent = 'Ready to simulate header changes against ' + report.results.length + ' integration contracts.';
+  labStatus.textContent = 'Ready to simulate header changes against ' + integrationTotal + (integrationTotal === 1 ? ' integration contract.' : ' integration contracts.');
   clearComparison();
   if (candidateInput()) compareStatus.textContent = 'Candidate ready to compare with the checked export.';
   if (focus) heading.focus();
