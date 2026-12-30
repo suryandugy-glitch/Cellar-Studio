@@ -43,6 +43,7 @@ export {
   analyzeReadability,
   triageSubmissionFailure,
   answerLocalQuestion,
+  redactSensitiveText,
 } from './relay-ai.js';
 
 const SETTINGS_RECORD_ID = 'relay-settings';
@@ -281,6 +282,111 @@ export class CellarRelay {
     return this.drafts.togglePin(draftId);
   }
 
+  async duplicateDraft(draftId) {
+    await this.init();
+    return this.drafts.duplicateDraft(draftId);
+  }
+
+  async updateDraftTags(draftId, tags) {
+    await this.init();
+    return this.drafts.updateTags(draftId, tags);
+  }
+
+  async getDraftTags() {
+    await this.init();
+    return this.drafts.getAllTags();
+  }
+
+  async filterDrafts(options = {}) {
+    await this.init();
+    return this.drafts.filterDrafts(options);
+  }
+
+  async getDraftVersionDiff(draftId, versionIndex = 0) {
+    await this.init();
+    return this.drafts.getVersionDiff(draftId, versionIndex);
+  }
+
+  async exportEncryptedBackup(passphrase) {
+    await this.init();
+    return this.recovery.exportEncryptedBackup(passphrase);
+  }
+
+  async importEncryptedBackup(rawJson, passphrase, options = {}) {
+    await this.init();
+    return this.recovery.importEncryptedBackup(rawJson, passphrase, options);
+  }
+
+  async getWorkspaceStats() {
+    await this.init();
+    return this.recovery.getStats();
+  }
+
+  async autoTagDraft(draftId) {
+    await this.init();
+    return this.drafts.autoTagDraft(draftId);
+  }
+
+  async mergeDrafts(targetId, sourceIds) {
+    await this.init();
+    return this.drafts.mergeDrafts(targetId, sourceIds);
+  }
+
+  async bulkDeleteDrafts(ids) {
+    await this.init();
+    return this.drafts.bulkDelete(ids);
+  }
+
+  async verifyAllUnknown() {
+    await this.init();
+    return this.queue.verifyAllUnknown();
+  }
+
+  async pruneStaleQueue(maxAgeDays = 30) {
+    await this.init();
+    return this.queue.pruneStale(maxAgeDays);
+  }
+
+  async archiveDraft(draftId, archived = true) {
+    await this.init();
+    return this.drafts.archiveDraft(draftId, archived);
+  }
+
+  async unarchiveDraft(draftId) {
+    await this.init();
+    return this.drafts.unarchiveDraft(draftId);
+  }
+
+  async findAndReplaceInDraft(draftId, search, replacement = '', options = {}) {
+    await this.init();
+    return this.drafts.findAndReplace(draftId, search, replacement, options);
+  }
+
+  async importQueueJSON(rawJson, options = {}) {
+    await this.init();
+    return this.queue.importQueueFromJSON(rawJson, options);
+  }
+
+  async exportQueueCurl(operationId) {
+    await this.init();
+    return this.queue.exportCurlCommand(operationId);
+  }
+
+  async renameDraft(draftId, newTitle) {
+    await this.init();
+    return this.drafts.renameDraft(draftId, newTitle);
+  }
+
+  async cleanupDraftWhitespace(draftId) {
+    await this.init();
+    return this.drafts.cleanupWhitespace(draftId);
+  }
+
+  async getDraftStorageBreakdown() {
+    await this.init();
+    return this.drafts.getStorageBreakdown();
+  }
+
   /**
    * Privacy-safe diagnostics snapshot (NEVER includes draft text or payloads).
    */
@@ -294,7 +400,7 @@ export class CellarRelay {
     return JSON.stringify({
       generatedAt: new Date().toISOString(),
       product: 'Cellar Relay',
-      version: '1.0.0',
+      version: '5.0.0',
       note: 'Privacy-safe diagnostics: contains metadata counts only, zero draft or payload contents.',
       network: {
         status: this.network.getSnapshot().status,

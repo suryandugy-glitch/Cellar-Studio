@@ -18,6 +18,9 @@ export function buildHealthHandler({ getStore = createRelayStore } = {}) {
     const body = {
       ok: true,
       service: 'cellar-relay',
+      version: '5.0.0',
+      uptimeSec: Math.round(process.uptime?.() || 0),
+      storeReady: Boolean(store),
       ts: new Date().toISOString(),
       persistence: store.persistence,
     };

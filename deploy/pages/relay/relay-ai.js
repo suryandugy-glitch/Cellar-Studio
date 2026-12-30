@@ -346,3 +346,27 @@ export function answerLocalQuestion(question, context = {}) {
     reply: lines.join('\n'),
   };
 }
+
+/**
+ * Local zero-upload secret redactor: replaces detected API keys, private key
+ * blocks, Bearer/JWT tokens, payment card numbers, and inline passwords with
+ * typed placeholders like [REDACTED:api-key].
+ */
+export function redactSensitiveText(text) {
+  let out = String(text ?? '');
+  let redactions = 0;
+  const rules = [
+    { kind: 'private-key', regex: /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g },
+    { kind: 'api-key', regex: /\b(?:sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{20,}|AKIA[0-9A-Z]{16})\b/g },
+    { kind: 'bearer-token', regex: /\bBearer\s+[A-Za-z0-9._-]{16,}\b|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g },
+    { kind: 'card-number', regex: /\b(?:\d[ -]*?){13,19}\b/g },
+    { kind: 'password-inline', regex: /\b((?:password|passwd|pwd|secret|api_key)\s*[:=]\s*)\S{4,}/gi, keepPrefix: true },
+  ];
+  for (const rule of rules) {
+    out = out.replace(rule.regex, (...args) => {
+      redactions++;
+      return rule.keepPrefix ? `${args[1]}[REDACTED:${rule.kind}]` : `[REDACTED:${rule.kind}]`;
+    });
+  }
+  return { text: out, redactions };
+}

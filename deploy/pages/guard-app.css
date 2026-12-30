@@ -34,7 +34,7 @@ html[data-theme="dark"] .guard-app {
 .guard-hero h1 span{color:var(--guard-lime)}
 .guard-hero p:last-child{max-width:52ch;margin:18px 0 0}
 .guard-hero-actions{display:grid;gap:12px;justify-items:stretch}
-.guard-app button:not(.studio-theme-toggle,.studio-footer-privacy-button){
+.guard-app button:not(.studio-theme-toggle,.studio-footer-privacy-button),.guard-link-btn{
   min-height:46px;padding:9px 14px;background:var(--guard-lime);color:#19142b;border:2px solid #21163d;
   font:inherit;font-weight:800;line-height:1.2;
   box-shadow:3px 3px #21163d;cursor:pointer;

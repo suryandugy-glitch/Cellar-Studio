@@ -1,10 +1,13 @@
 {
+  "id": "./relay-app.html",
   "name": "Cellar Relay",
   "short_name": "Relay",
-  "description": "Standalone offline-first draft recovery, network health detection, and safe idempotent submission queue.",
+  "description": "Offline-first draft recovery, network health monitor, AES-GCM vault, on-device AI, and safe idempotent submission queue.",
+  "lang": "en",
   "start_url": "./relay-app.html",
   "scope": "./",
   "display": "standalone",
+  "orientation": "any",
   "background_color": "#090d16",
   "theme_color": "#090d16",
   "icons": [
@@ -15,5 +18,44 @@
       "purpose": "any maskable"
     }
   ],
-  "categories": ["productivity", "utilities", "developer tools"]
+  "shortcuts": [
+    {
+      "name": "Drafts",
+      "short_name": "Drafts",
+      "description": "Open saved offline drafts and templates",
+      "url": "./relay-app.html#drafts",
+      "icons": [{ "src": "./relay-icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+    },
+    {
+      "name": "Recovery Center",
+      "short_name": "Recovery",
+      "description": "Search drafts, submissions, and encrypted backups",
+      "url": "./relay-app.html#recovery",
+      "icons": [{ "src": "./relay-icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+    },
+    {
+      "name": "AI Assistant",
+      "short_name": "AI",
+      "description": "Local offline draft analyzer and failure triage",
+      "url": "./relay-app.html#ai",
+      "icons": [{ "src": "./relay-icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+    },
+    {
+      "name": "Network Simulator",
+      "short_name": "Simulator",
+      "description": "Test offline, timeout, replay, and 409 conflict flows",
+      "url": "./relay-app.html#simulator",
+      "icons": [{ "src": "./relay-icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+    }
+  ],
+  "categories": ["productivity", "utilities", "developer tools"],
+  "share_target": {
+    "action": "./relay-app.html",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  }
 }

@@ -189,6 +189,23 @@ function showReport(report, focus) {
   reportAsk.disabled = false;
   reportInsightActions.hidden = false;
   labRun.disabled = false;
+  const saveRelayLink = document.querySelector('#save-to-relay');
+  if (saveRelayLink) {
+    // Share metadata-only verdict & counts to Cellar Relay (never CSV row values).
+    const lines = [
+      `# Cellar Guard Check: ${verdict}`,
+      `Integrations checked: ${report.results.length}`,
+      ...report.results.map(r => `- ${r.integration}: ${r.issueCount} finding(s)`),
+      '',
+      'Next steps:',
+      '- ',
+    ];
+    const params = new URLSearchParams({
+      title: `Guard Check: ${verdict}`,
+      text: lines.join('\n'),
+    });
+    saveRelayLink.href = `./relay-app.html?${params.toString()}`;
+  }
   labStatus.textContent = 'Ready to simulate header changes against ' + report.results.length + ' integration contracts.';
   clearComparison();
   if (candidateInput()) compareStatus.textContent = 'Candidate ready to compare with the checked export.';

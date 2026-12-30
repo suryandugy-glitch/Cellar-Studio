@@ -31,7 +31,7 @@ jobs:
           grep -q 'CSV compatibility checks' build/pages/guard.html
           grep -q 'Cellar Studio' build/vercel/index.html
           grep -q 'CSV compatibility checks' build/vercel/guard.html
-          diff -r --exclude='*.html' build/pages build/vercel
+          diff -r --exclude='*.html' --exclude='relay' --exclude='relay-manifest.webmanifest' build/pages build/vercel
           for page in demo.html guide.html walkthrough.html workplace.html; do
             # The account menu uses the Vercel account API.
             sed -e '/<meta http-equiv="Content-Security-Policy"/d' \

@@ -68,7 +68,7 @@ assert.match(guard, /id="demo-video"/);
 assert.match(guard, /<video controls playsinline preload="none"/);
 assert.match(guard, /<track kind="captions" src="\.\/guard-demo-captions\.vtt"/);
 await access(resolve(root, 'guard-demo-poster.webp'));
-assert.match(await readFile(resolve(root, 'guard-demo-captions.vtt'), 'utf8'), /^WEBVTT\n/);
+assert.match(await readFile(resolve(root, 'guard-demo-captions.vtt'), 'utf8'), /^WEBVTT\r?\n/);
 const studioHref = signInLanding ? './studio.html' : './';
 assert.ok(guard.includes(`href="${studioHref}">Cellar Studio</a>`));
 assert.match(guard, /releases\/tag\/guard-v3\.2\.0/);

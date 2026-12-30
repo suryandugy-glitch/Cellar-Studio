@@ -9,6 +9,7 @@
 import { STORES } from './indexeddb-adapter.js';
 import { classifyField, getFieldKey } from './sensitive-fields.js';
 import { generateId } from './idempotency-manager.js';
+import { suggestTags } from './relay-ai.js';
 
 export const DEFAULT_DRAFT_OPTIONS = Object.freeze({
   debounceMs: 350,
@@ -126,7 +127,7 @@ export class DraftManager {
     return `Draft (${formId})`;
   }
 
-  async saveDraft({ formId, draftId = null, fields, title = '', sourceUrl = '', explicit = false, pinned = undefined, tags = undefined }) {
+  async saveDraft({ formId, draftId = null, fields, title = '', sourceUrl = '', explicit = false, pinned = undefined, tags = undefined, archived = undefined }) {
     const safeFormId = String(formId || 'default');
     const cleanFields = {};
     if (fields && typeof fields === 'object') {
@@ -149,9 +150,9 @@ export class DraftManager {
     const prevVersions = Array.isArray(existing?.versions) ? existing.versions : [];
     const nextVersions = existing && JSON.stringify(existing.fields) !== JSON.stringify(cleanFields)
       ? [
-          { at: existing.updatedAt || now, title: existing.title, fields: structuredClone(existing.fields || {}) },
-          ...prevVersions,
-        ].slice(0, this.options.maxVersions || 5)
+        { at: existing.updatedAt || now, title: existing.title, fields: structuredClone(existing.fields || {}) },
+        ...prevVersions,
+      ].slice(0, this.options.maxVersions || 5)
       : prevVersions;
 
     const record = {
@@ -165,6 +166,7 @@ export class DraftManager {
       updatedAt: now,
       savedExplicitly: Boolean(explicit || existing?.savedExplicitly),
       pinned: pinned !== undefined ? Boolean(pinned) : Boolean(existing?.pinned),
+      archived: archived !== undefined ? Boolean(archived) : Boolean(existing?.archived),
       tags: Array.isArray(tags)
         ? tags.map(t => String(t).trim().toLowerCase().slice(0, 24)).filter(Boolean).slice(0, 6)
         : (Array.isArray(existing?.tags) ? existing.tags : []),
@@ -214,6 +216,124 @@ export class DraftManager {
       pinned: !existing.pinned,
       explicit: true,
     });
+  }
+
+  async duplicateDraft(id) {
+    const existing = await this.getDraft(id);
+    if (!existing) return null;
+    const baseTitle = String(existing.title || `Draft (${existing.formId})`).replace(/\s*\(Copy\)$/i, '');
+    return this.saveDraft({
+      formId: existing.formId,
+      draftId: generateId('draft'),
+      title: `${baseTitle} (Copy)`.slice(0, 120),
+      fields: structuredClone(existing.fields || {}),
+      pinned: false,
+      tags: Array.isArray(existing.tags) ? [...existing.tags] : [],
+      explicit: true,
+    });
+  }
+
+  async updateTags(id, tags) {
+    const existing = await this.getDraft(id);
+    if (!existing) return null;
+    const list = Array.isArray(tags)
+      ? tags
+      : String(tags || '').split(/[,\s]+/).map(t => t.replace(/^#/, ''));
+    return this.saveDraft({
+      formId: existing.formId,
+      draftId: existing.id,
+      title: existing.title,
+      fields: existing.fields,
+      tags: list,
+      explicit: true,
+    });
+  }
+
+  async getAllTags() {
+    const all = await this.getDrafts();
+    const set = new Set();
+    for (const draft of all) {
+      if (Array.isArray(draft.tags)) {
+        for (const tag of draft.tags) {
+          if (tag) set.add(String(tag).toLowerCase());
+        }
+      }
+    }
+    return Array.from(set).sort();
+  }
+
+  async filterDrafts({ query = '', tag = '', pinnedOnly = false, archivedOnly = false, includeArchived = false } = {}) {
+    const all = await this.getDrafts();
+    const term = String(query || '').trim().toLowerCase();
+    const normalizedTag = String(tag || '').trim().toLowerCase().replace(/^#/, '');
+    return all.filter(draft => {
+      if (archivedOnly && !draft.archived) return false;
+      if (!archivedOnly && !includeArchived && draft.archived) return false;
+      if (pinnedOnly && !draft.pinned) return false;
+      if (normalizedTag && !(Array.isArray(draft.tags) && draft.tags.includes(normalizedTag))) return false;
+      if (!term) return true;
+      const haystack = [
+        draft.title,
+        draft.formId,
+        ...(Array.isArray(draft.tags) ? draft.tags : []),
+        ...Object.values(draft.fields || {}),
+      ];
+      return haystack.some(v => typeof v === 'string' && v.toLowerCase().includes(term));
+    });
+  }
+
+  async getVersionDiff(id, versionIndex = 0) {
+    const existing = await this.getDraft(id);
+    if (!existing || !Array.isArray(existing.versions) || !existing.versions[versionIndex]) {
+      return null;
+    }
+    const target = existing.versions[versionIndex];
+    const toText = fields => Object.entries(fields || {})
+      .map(([k, v]) => (Object.keys(fields || {}).length > 1 ? `[${k}] ${v}` : String(v ?? '')))
+      .join('\n');
+    const oldLines = toText(target.fields).split('\n');
+    const newLines = toText(existing.fields).split('\n');
+    const oldCounts = new Map();
+    const newCounts = new Map();
+    for (const l of oldLines) oldCounts.set(l, (oldCounts.get(l) || 0) + 1);
+    for (const l of newLines) newCounts.set(l, (newCounts.get(l) || 0) + 1);
+
+    const lines = [];
+    let added = 0;
+    let removed = 0;
+    let unchanged = 0;
+    const oldRemaining = new Map(oldCounts);
+    for (const l of oldLines) {
+      if ((newCounts.get(l) || 0) > 0) {
+        newCounts.set(l, newCounts.get(l) - 1);
+        oldRemaining.set(l, oldRemaining.get(l) - 1);
+      } else {
+        lines.push({ type: 'removed', text: l });
+        removed++;
+      }
+    }
+    const matchedSeen = new Map();
+    for (const l of newLines) {
+      const allowedMatches = Math.min(oldCounts.get(l) || 0, newLines.filter(x => x === l).length) - (oldRemaining.get(l) || 0);
+      const seen = matchedSeen.get(l) || 0;
+      if (seen < (oldCounts.get(l) || 0) && seen < allowedMatches) {
+        matchedSeen.set(l, seen + 1);
+        lines.push({ type: 'same', text: l });
+        unchanged++;
+      } else {
+        lines.push({ type: 'added', text: l });
+        added++;
+      }
+    }
+    return {
+      versionIndex,
+      versionAt: target.at || null,
+      versionTitle: target.title || existing.title,
+      added,
+      removed,
+      unchanged,
+      lines,
+    };
   }
 
   async getDrafts(formId = null) {
@@ -354,7 +474,7 @@ export class DraftManager {
         } else if (onRestored && this._hasContent(draft.fields)) {
           onRestored(draft, { restoredCount: 0, skippedCount: 0, pendingOffer: true });
         }
-      }).catch(() => {});
+      }).catch(() => { });
     }
 
     return {
@@ -397,6 +517,216 @@ export class DraftManager {
       lines.push('');
     }
     return lines.join('\n').trim() + '\n';
+  }
+
+  exportDraftAsMarkdown(draft) {
+    const tags = Array.isArray(draft.tags) ? draft.tags : [];
+    const lines = [
+      '---',
+      `title: ${JSON.stringify(draft.title || 'Untitled')}`,
+      `formId: ${JSON.stringify(draft.formId || 'default')}`,
+      `pinned: ${Boolean(draft.pinned)}`,
+      `tags: [${tags.map(t => JSON.stringify(t)).join(', ')}]`,
+      `updatedAt: ${JSON.stringify(draft.updatedAt || draft.createdAt || '')}`,
+      '---',
+      '',
+      `# ${draft.title || 'Untitled'}`,
+      '',
+    ];
+    for (const [key, value] of Object.entries(draft.fields || {})) {
+      if (Object.keys(draft.fields || {}).length > 1) lines.push(`## ${key}`, '');
+      lines.push(String(value || ''), '');
+    }
+    return lines.join('\n').trim() + '\n';
+  }
+
+  async autoTagDraft(id) {
+    const existing = await this.getDraft(id);
+    if (!existing) return null;
+    const text = [existing.title || '', ...Object.values(existing.fields || {})].join('\n');
+    const suggested = suggestTags(text, 4);
+    const merged = Array.from(new Set([...(Array.isArray(existing.tags) ? existing.tags : []), ...suggested])).slice(0, 6);
+    const saved = await this.updateTags(id, merged);
+    return { draft: saved, addedTags: suggested.filter(t => !(existing.tags || []).includes(t)) };
+  }
+
+  async bulkDelete(ids = []) {
+    let removed = 0;
+    for (const id of ids) {
+      const existing = await this.getDraft(id);
+      if (!existing) continue;
+      await this.storage.delete(STORES.drafts, id);
+      removed++;
+    }
+    if (removed > 0) this._emit({ type: 'bulk-deleted', removed });
+    return removed;
+  }
+
+  async bulkPin(ids = [], pinned = true) {
+    let updated = 0;
+    for (const id of ids) {
+      const existing = await this.getDraft(id);
+      if (!existing) continue;
+      await this.saveDraft({
+        formId: existing.formId,
+        draftId: existing.id,
+        title: existing.title,
+        fields: existing.fields,
+        pinned: Boolean(pinned),
+        explicit: true,
+      });
+      updated++;
+    }
+    return updated;
+  }
+
+  async mergeDrafts(targetId, sourceIds = []) {
+    const target = await this.getDraft(targetId);
+    if (!target) return null;
+    const sections = [Object.values(target.fields || {}).filter(Boolean).join('\n\n')].filter(Boolean);
+    const mergedTags = new Set(Array.isArray(target.tags) ? target.tags : []);
+    let mergedCount = 0;
+    for (const srcId of sourceIds) {
+      if (srcId === targetId) continue;
+      const src = await this.getDraft(srcId);
+      if (!src) continue;
+      const body = Object.values(src.fields || {}).filter(Boolean).join('\n\n');
+      sections.push(`## ${src.title || src.formId}\n\n${body}`);
+      if (Array.isArray(src.tags)) src.tags.forEach(t => mergedTags.add(t));
+      mergedCount++;
+    }
+    if (!mergedCount) return target;
+    return this.saveDraft({
+      formId: target.formId,
+      draftId: target.id,
+      title: target.title,
+      fields: { body: sections.join('\n\n---\n\n') },
+      tags: Array.from(mergedTags).slice(0, 6),
+      explicit: true,
+    });
+  }
+
+  async archiveDraft(id, archived = true) {
+    const existing = await this.getDraft(id);
+    if (!existing) return null;
+    return this.saveDraft({
+      formId: existing.formId,
+      draftId: existing.id,
+      title: existing.title,
+      fields: existing.fields,
+      pinned: archived ? false : existing.pinned,
+      archived: Boolean(archived),
+      explicit: true,
+    });
+  }
+
+  async unarchiveDraft(id) {
+    return this.archiveDraft(id, false);
+  }
+
+  async findAndReplace(id, search, replacement = '', { caseSensitive = false, replaceAll = true } = {}) {
+    const existing = await this.getDraft(id);
+    if (!existing) return null;
+    const needle = String(search ?? '');
+    if (!needle) return { draft: existing, count: 0 };
+    const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const flags = `${replaceAll ? 'g' : ''}${caseSensitive ? '' : 'i'}`;
+    const regex = new RegExp(escaped, flags);
+    let count = 0;
+    const updatedFields = {};
+    for (const [key, val] of Object.entries(existing.fields || {})) {
+      const str = String(val ?? '');
+      updatedFields[key] = str.replace(regex, () => {
+        count++;
+        return String(replacement ?? '');
+      });
+    }
+    if (!count) return { draft: existing, count: 0 };
+    const saved = await this.saveDraft({
+      formId: existing.formId,
+      draftId: existing.id,
+      title: existing.title,
+      fields: updatedFields,
+      explicit: true,
+    });
+    return { draft: saved, count };
+  }
+
+  getDraftWordCount(draft) {
+    const text = Object.values(draft?.fields || {}).filter(v => typeof v === 'string').join(' ').trim();
+    const words = text ? text.split(/\s+/).length : 0;
+    return {
+      words,
+      chars: text.length,
+      readingMinutes: words === 0 ? 0 : Math.max(1, Math.ceil(words / 200)),
+    };
+  }
+
+  async renameDraft(id, newTitle) {
+    const existing = await this.getDraft(id);
+    if (!existing) return null;
+    const clean = String(newTitle || '').trim().slice(0, 120);
+    if (!clean) throw new Error('Draft title cannot be empty.');
+    return this.saveDraft({
+      formId: existing.formId,
+      draftId: existing.id,
+      title: clean,
+      fields: existing.fields,
+      explicit: true,
+    });
+  }
+
+  exportDraftAsJSON(draft) {
+    return JSON.stringify({
+      exportedAt: new Date().toISOString(),
+      product: 'Cellar Relay',
+      version: 1,
+      drafts: [draft],
+    }, null, 2);
+  }
+
+  async cleanupWhitespace(id) {
+    const existing = await this.getDraft(id);
+    if (!existing) return null;
+    let changed = false;
+    const cleaned = {};
+    for (const [key, val] of Object.entries(existing.fields || {})) {
+      const orig = String(val ?? '');
+      const tidy = orig
+        .replace(/\r\n/g, '\n')
+        .replace(/[ \t]+$/gm, '')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
+      if (tidy !== orig) changed = true;
+      cleaned[key] = tidy;
+    }
+    if (!changed) return { draft: existing, changed: false };
+    const saved = await this.saveDraft({
+      formId: existing.formId,
+      draftId: existing.id,
+      title: existing.title,
+      fields: cleaned,
+      explicit: true,
+    });
+    return { draft: saved, changed: true };
+  }
+
+  async getStorageBreakdown() {
+    const drafts = await this.getDrafts();
+    const enc = new TextEncoder();
+    const items = drafts.map(d => {
+      const bytes = enc.encode(JSON.stringify(d)).length;
+      return {
+        id: d.id,
+        title: d.title || d.formId,
+        formId: d.formId,
+        bytes,
+        versions: Array.isArray(d.versions) ? d.versions.length : 0,
+        archived: Boolean(d.archived),
+      };
+    }).sort((a, b) => b.bytes - a.bytes);
+    const totalBytes = items.reduce((sum, i) => sum + i.bytes, 0);
+    return { totalDrafts: items.length, totalBytes, items };
   }
 
   destroy() {

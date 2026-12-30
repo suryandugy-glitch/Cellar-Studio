@@ -541,6 +541,168 @@ export class QueueManager {
     return removed;
   }
 
+  /**
+   * Update the payload of a FAILED submission and requeue it with a fresh
+   * idempotency key and canonical SHA-256 hash to avoid 409 payload conflicts.
+   */
+  async editAndRequeue(id, updatedPayload, { safeToRetry = undefined, priority = undefined } = {}) {
+    const record = await this.get(id);
+    if (!record) return null;
+    if (record.status !== SUBMISSION_STATES.FAILED) {
+      throw new Error(`Only FAILED submissions can be edited and requeued (current status: ${record.status}).`);
+    }
+    if (!updatedPayload || typeof updatedPayload !== 'object' || Array.isArray(updatedPayload)) {
+      throw new Error('Updated payload must be a plain object.');
+    }
+    const bundle = await this.idempotency.createKeyBundle(record.formId, updatedPayload);
+    const updated = transitionSubmission(record, SUBMISSION_STATES.QUEUED, {
+      payload: structuredClone(updatedPayload),
+      payloadHash: bundle.payloadHash,
+      idempotencyKey: bundle.idempotencyKey,
+      retryCount: 0,
+      nextRetryAt: null,
+      lastError: 'Payload edited; requeued with a new idempotency key.',
+      safeToRetry: safeToRetry !== undefined ? Boolean(safeToRetry) : record.safeToRetry,
+      priority: ['high', 'normal', 'low'].includes(priority) ? priority : (record.priority || 'normal'),
+      reason: 'edited-and-requeued',
+    });
+    await this.storage.put(STORES.queue, updated);
+    this._emit({ type: 'queued', record: updated });
+    return updated;
+  }
+
+  /**
+   * Batch-verify every STATUS_UNKNOWN operation against /api/relay/status.
+   */
+  async verifyAllUnknown() {
+    const items = await this.getAll();
+    const unknowns = items.filter(i => i.status === SUBMISSION_STATES.STATUS_UNKNOWN);
+    const results = [];
+    for (const item of unknowns) {
+      results.push({ id: item.id, ...(await this.verifyStatus(item.id)) });
+    }
+    return {
+      checked: unknowns.length,
+      verified: results.filter(r => r.found).length,
+      results,
+    };
+  }
+
+  /**
+   * Export queue & delivery records as portable JSON.
+   */
+  async exportQueueAsJSON() {
+    const items = await this.getAll();
+    return JSON.stringify({
+      exportedAt: new Date().toISOString(),
+      product: 'Cellar Relay',
+      kind: 'queue-backup',
+      count: items.length,
+      submissions: items,
+    }, null, 2);
+  }
+
+  /**
+   * Remove only terminal (DELIVERED/CANCELLED) records older than maxAgeDays.
+   */
+  async pruneStale(maxAgeDays = 30, now = Date.now()) {
+    const maxAgeMs = Math.max(1, Number(maxAgeDays) || 30) * 86400000;
+    const items = await this.getAll();
+    let removed = 0;
+    for (const item of items) {
+      const isTerminal = item.status === SUBMISSION_STATES.DELIVERED || item.status === SUBMISSION_STATES.CANCELLED;
+      if (!isTerminal) continue;
+      const age = now - Date.parse(item.updatedAt || item.createdAt || 0);
+      if (age > maxAgeMs) {
+        await this.storage.delete(STORES.queue, item.id);
+        removed++;
+      }
+    }
+    if (removed > 0) this._emit({ type: 'pruned-stale', removed });
+    return removed;
+  }
+
+  /**
+   * Return normalized state-transition audit log for a submission record.
+   */
+  async getAuditTimeline(id) {
+    const record = await this.get(id);
+    if (!record) return [];
+    const transitions = Array.isArray(record.transitions) ? record.transitions : [];
+    return transitions.map((step, idx) => ({
+      index: idx + 1,
+      from: step.from || null,
+      to: step.to || record.status,
+      at: step.at || record.updatedAt || record.createdAt,
+      reason: step.reason || '',
+    }));
+  }
+
+  /**
+   * Safely import queue/history records from exportQueueAsJSON().
+   * Validates structure, skips duplicate IDs unless overwrite=true,
+   * and enforces known state-machine statuses.
+   */
+  async importQueueFromJSON(rawJson, { overwrite = false } = {}) {
+    let parsed;
+    try {
+      parsed = typeof rawJson === 'string' ? JSON.parse(rawJson) : rawJson;
+    } catch {
+      throw new Error('Queue backup is not valid JSON.');
+    }
+    const list = Array.isArray(parsed?.submissions)
+      ? parsed.submissions
+      : Array.isArray(parsed) ? parsed : null;
+    if (!list) throw new Error('Queue JSON must contain a "submissions" array.');
+    const validStates = new Set(Object.values(SUBMISSION_STATES));
+    let imported = 0;
+    let skipped = 0;
+    for (const entry of list.slice(0, 200)) {
+      if (!entry || typeof entry !== 'object' || typeof entry.operationId !== 'string' || typeof entry.idempotencyKey !== 'string') {
+        skipped++;
+        continue;
+      }
+      const id = String(entry.id || entry.operationId).trim().slice(0, 120);
+      if (!overwrite && await this.get(id)) {
+        skipped++;
+        continue;
+      }
+      const now = new Date().toISOString();
+      const record = {
+        ...entry,
+        id,
+        operationId: entry.operationId.slice(0, 120),
+        idempotencyKey: entry.idempotencyKey.slice(0, 128),
+        status: validStates.has(entry.status) ? entry.status : SUBMISSION_STATES.QUEUED,
+        priority: ['high', 'normal', 'low'].includes(entry.priority) ? entry.priority : 'normal',
+        payload: entry.payload && typeof entry.payload === 'object' && !Array.isArray(entry.payload) ? entry.payload : {},
+        updatedAt: entry.updatedAt || now,
+        createdAt: entry.createdAt || now,
+      };
+      await this.storage.put(STORES.queue, record);
+      imported++;
+    }
+    if (imported > 0) this._emit({ type: 'imported', imported });
+    return { imported, skipped };
+  }
+
+  /**
+   * Generate a shell-escaped cURL command for reproducing a queued submission.
+   */
+  async exportCurlCommand(id) {
+    const record = await this.get(id);
+    if (!record) return null;
+    const body = JSON.stringify({
+      formId: record.formId,
+      applicationId: record.applicationId,
+      payload: record.payload,
+    });
+    const safeBody = body.replace(/'/g, "'\\''");
+    const safeKey = String(record.idempotencyKey || '').replace(/'/g, "'\\''");
+    const safeUrl = String(record.endpoint || this.endpoint).replace(/'/g, "'\\''");
+    return `curl -X POST '${safeUrl}' -H 'Content-Type: application/json' -H 'Idempotency-Key: ${safeKey}' -d '${safeBody}'`;
+  }
+
   async getStats() {
     const items = await this.getAll();
     const counts = {
