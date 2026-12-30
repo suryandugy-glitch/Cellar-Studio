@@ -1,6 +1,14 @@
-import { computePayloadHash, createRelayStore, isValidKey } from '../../server/relay-store.mjs';
+import {
+  computePayloadHash,
+  createRateLimiter,
+  createRelayStore,
+  getClientKey,
+  isValidKey,
+  resolveAllowedOrigin,
+} from '../../server/relay-store.mjs';
 
 const MAX_BODY_BYTES = 32768;
+const defaultLimiter = createRateLimiter({ maxRequests: 60, windowMs: 60000 });
 
 function sendJson(res, status, data, extraHeaders = {}) {
   res.statusCode = status;
@@ -55,15 +63,38 @@ function summarizePayload(payload) {
   };
 }
 
-export function buildSubmitHandler({ getStore = createRelayStore } = {}) {
+export function buildSubmitHandler({ getStore = createRelayStore, rateLimiter = defaultLimiter, env = process.env } = {}) {
   return async (req, res) => {
     res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
 
+    const allowedOrigin = resolveAllowedOrigin(req, env);
+    if (allowedOrigin) {
+      res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Idempotency-Key, X-Relay-Operation-Id, X-Relay-Demo-Mode');
+    }
+
+    if (req.method === 'OPTIONS') {
+      res.statusCode = allowedOrigin ? 204 : 403;
+      res.end();
+      return;
+    }
+
     if (req.method !== 'POST') {
-      res.setHeader('Allow', 'POST');
+      res.setHeader('Allow', 'POST, OPTIONS');
       return sendJson(res, 405, { error: 'Method not allowed. Use POST.' });
+    }
+
+    const limit = rateLimiter.check(getClientKey(req));
+    res.setHeader('X-RateLimit-Remaining', String(limit.remaining));
+    if (!limit.allowed) {
+      return sendJson(res, 429, {
+        error: 'Rate limit exceeded. Respect Retry-After before retrying.',
+        code: 'RATE_LIMITED',
+      }, { 'Retry-After': String(limit.retryAfterSec) });
     }
 
     const demoFault = String(req.headers['x-relay-demo-mode'] || '').trim().toLowerCase();
@@ -170,7 +201,7 @@ export function buildSubmitHandler({ getStore = createRelayStore } = {}) {
           ? 'Accepted in ephemeral serverless memory. Configure Supabase for durable cross-instance storage.'
           : 'Accepted and recorded durably.',
       });
-    } catch (error) {
+    } catch {
       return sendJson(res, 503, {
         error: 'Relay submission store is temporarily unavailable. Safe to retry with the same Idempotency-Key.',
         code: 'STORE_UNAVAILABLE',

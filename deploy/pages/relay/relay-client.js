@@ -205,6 +205,25 @@ export class CellarRelay {
     return this.drafts.deleteDraft(draftId);
   }
 
+  async restoreDraftVersion(draftId, versionIndex = 0) {
+    await this.init();
+    return this.drafts.restoreVersion(draftId, versionIndex);
+  }
+
+  async exportReceipt(operationId) {
+    await this.init();
+    const record = await this.queue.get(operationId);
+    if (!record?.receipt) return null;
+    return JSON.stringify({
+      exportedAt: new Date().toISOString(),
+      product: 'Cellar Relay',
+      operationId: record.operationId,
+      idempotencyKey: record.idempotencyKey,
+      status: record.status,
+      receipt: record.receipt,
+    }, null, 2);
+  }
+
   async clearAllData() {
     await this.init();
     await this.storage.clearAll();

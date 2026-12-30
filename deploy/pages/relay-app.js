@@ -241,12 +241,14 @@ async function renderDrafts() {
         <div class="relay-item-meta">
           <span>Form: ${escapeText(draft.formId)}</span>
           <span>Chars: ${draft.charCount || 0}</span>
+          <span>Snapshots: ${Array.isArray(draft.versions) ? draft.versions.length : 0}</span>
           <span>Saved: ${escapeText(formatTime(draft.updatedAt))}</span>
         </div>
         <p class="relay-item-preview">${escapeText(preview)}</p>
         <div class="relay-actions">
           <button type="button" class="relay-btn relay-btn-sm relay-btn-primary" data-draft-edit="${escapeText(draft.id)}">Edit</button>
           <button type="button" class="relay-btn relay-btn-sm" data-draft-restore="${escapeText(draft.id)}">Restore to demo</button>
+          ${Array.isArray(draft.versions) && draft.versions.length ? `<button type="button" class="relay-btn relay-btn-sm" data-draft-undo="${escapeText(draft.id)}">Revert previous</button>` : ''}
           <button type="button" class="relay-btn relay-btn-sm" data-draft-txt="${escapeText(draft.id)}">Export TXT</button>
           <button type="button" class="relay-btn relay-btn-sm relay-btn-danger" data-draft-delete="${escapeText(draft.id)}">Delete</button>
         </div>
@@ -259,6 +261,15 @@ async function renderDrafts() {
   });
   container.querySelectorAll('[data-draft-restore]').forEach(btn => {
     btn.addEventListener('click', () => restoreDraftToDemo(btn.dataset.draftRestore));
+  });
+  container.querySelectorAll('[data-draft-undo]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const reverted = await relay.drafts.restoreVersion(btn.dataset.draftUndo, 0);
+      if (reverted) {
+        await refreshAll();
+        showToast('Reverted draft to previous saved snapshot.');
+      }
+    });
   });
   container.querySelectorAll('[data-draft-txt]').forEach(btn => {
     btn.addEventListener('click', async () => {
@@ -339,6 +350,7 @@ function renderSubmissionItem(item) {
       <div class="relay-actions">
         ${canRetry ? `<button type="button" class="relay-btn relay-btn-sm relay-btn-primary" data-sub-retry="${escapeText(item.id)}">Retry</button>` : ''}
         ${canVerify ? `<button type="button" class="relay-btn relay-btn-sm" data-sub-verify="${escapeText(item.id)}">Verify status</button>` : ''}
+        ${item.receipt ? `<button type="button" class="relay-btn relay-btn-sm" data-sub-receipt="${escapeText(item.id)}">Download receipt</button>` : ''}
         ${canCancel ? `<button type="button" class="relay-btn relay-btn-sm" data-sub-cancel="${escapeText(item.id)}">Cancel</button>` : ''}
         <button type="button" class="relay-btn relay-btn-sm relay-btn-danger" data-sub-delete="${escapeText(item.id)}">Delete</button>
       </div>
@@ -360,6 +372,15 @@ function wireSubmissionActions(container) {
       const check = await relay.queue.verifyStatus(btn.dataset.subVerify);
       await refreshAll();
       showToast(check.found ? 'Verified on server: already DELIVERED!' : 'No server receipt found for that key yet.');
+    });
+  });
+  container.querySelectorAll('[data-sub-receipt]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const json = await relay.exportReceipt(btn.dataset.subReceipt);
+      if (json) {
+        downloadFile(`relay-receipt-${btn.dataset.subReceipt}.json`, json, 'application/json');
+        showToast('Receipt JSON downloaded.');
+      }
     });
   });
   container.querySelectorAll('[data-sub-cancel]').forEach(btn => {
@@ -716,6 +737,29 @@ async function init() {
         showToast('Select the snippet to copy manually.');
       }
     });
+  });
+
+  // Keyboard shortcuts: Ctrl/Cmd+S saves active demo draft, Alt+1..7 switches tabs, Esc closes modal
+  window.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !el('confirm-modal').hidden) {
+      closeConfirm();
+      return;
+    }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+      event.preventDefault();
+      draftBinding.flush(true).then(saved => {
+        showToast(saved ? 'Draft saved (shortcut).' : 'Type in a field first to save a draft.');
+        refreshAll();
+      });
+      return;
+    }
+    if (event.altKey && /^[1-7]$/.test(event.key)) {
+      const tabName = TABS[Number(event.key) - 1];
+      if (tabName) {
+        event.preventDefault();
+        activateTab(tabName);
+      }
+    }
   });
 
   // Initial hash route & render

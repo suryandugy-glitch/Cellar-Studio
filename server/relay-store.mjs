@@ -1,5 +1,5 @@
 /**
- * Cellar Relay — Idempotent Submission Store
+ * Cellar Relay — Idempotent Submission Store & Request Guard Helpers
  *
  * Supports durable PostgreSQL persistence through Supabase REST API when
  * CELLAR_SUPABASE_URL and CELLAR_SUPABASE_SERVICE_ROLE_KEY are configured.
@@ -32,6 +32,59 @@ export function isValidKey(key) {
   return typeof key === 'string' && key.length >= 8 && key.length <= 128 && /^[A-Za-z0-9_.:-]+$/.test(key);
 }
 
+/**
+ * Extract client identifier safely for per-IP rate limiting.
+ */
+export function getClientKey(req) {
+  const fwd = String(req.headers?.['x-forwarded-for'] || '').split(',')[0].trim();
+  const realIp = String(req.headers?.['x-real-ip'] || '').trim();
+  return fwd || realIp || req.socket?.remoteAddress || 'local';
+}
+
+/**
+ * Lightweight sliding-window in-memory rate limiter.
+ * Protects public demo endpoints from accidental retry storms.
+ */
+export function createRateLimiter({ maxRequests = 60, windowMs = 60000 } = {}) {
+  const buckets = new Map();
+  return {
+    check(key, now = Date.now()) {
+      const cutoff = now - windowMs;
+      const existing = buckets.get(key) || [];
+      const recent = existing.filter(ts => ts > cutoff);
+      if (recent.length >= maxRequests) {
+        const retryAfterSec = Math.max(1, Math.ceil((recent[0] + windowMs - now) / 1000));
+        buckets.set(key, recent);
+        return { allowed: false, remaining: 0, retryAfterSec };
+      }
+      recent.push(now);
+      buckets.set(key, recent);
+      if (buckets.size > 5000) {
+        for (const [k, list] of buckets.entries()) {
+          if (!list.length || list[list.length - 1] <= cutoff) buckets.delete(k);
+        }
+      }
+      return { allowed: true, remaining: Math.max(0, maxRequests - recent.length), retryAfterSec: 0 };
+    },
+    reset() {
+      buckets.clear();
+    },
+  };
+}
+
+/**
+ * Strict CORS allowlist helper. Returns the matched origin only when
+ * explicitly allowed via CELLAR_RELAY_ALLOWED_ORIGINS (comma-separated).
+ */
+export function resolveAllowedOrigin(req, env = process.env) {
+  const origin = String(req.headers?.origin || '').trim();
+  if (!origin) return null;
+  const rawList = String(env.CELLAR_RELAY_ALLOWED_ORIGINS || '').trim();
+  if (!rawList) return null;
+  const allowed = rawList.split(',').map(v => v.trim()).filter(Boolean);
+  return allowed.includes(origin) ? origin : null;
+}
+
 const memoryRecords = new Map();
 const memoryLocks = new Set();
 
@@ -59,7 +112,6 @@ export class MemoryRelayStore {
       return { outcome: 'replay', existing: structuredClone(existing) };
     }
 
-    // Synchronous atomic section in Node's single-threaded event loop
     this.locks.add(idempotencyKey);
     try {
       const acceptedAt = new Date().toISOString();
@@ -156,7 +208,6 @@ export class SupabaseRelayStore {
       status: 'DELIVERED',
     };
 
-    // Unique constraint on idempotency_key prevents duplicate concurrent writes atomically.
     const endpoint = `${this.url}/rest/v1/${encodeURIComponent(this.table)}`;
     const response = await this.fetchImpl(endpoint, {
       method: 'POST',

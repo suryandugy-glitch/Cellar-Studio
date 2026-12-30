@@ -172,6 +172,8 @@ export declare class CellarRelay {
   checkStatus(operationId: string): Promise<{ found: boolean; record: QueueRecord | null; receipt?: SubmissionReceipt }>;
   getDrafts(formId?: string | null): Promise<DraftRecord[]>;
   deleteDraft(draftId: string): Promise<void>;
+  restoreDraftVersion(draftId: string, versionIndex?: number): Promise<DraftRecord | null>;
+  exportReceipt(operationId: string): Promise<string | null>;
   clearAllData(): Promise<void>;
   getStorageUsage(): Promise<{ usage: number; quota: number | null; persistent: boolean; kind: string }>;
   destroy(): void;

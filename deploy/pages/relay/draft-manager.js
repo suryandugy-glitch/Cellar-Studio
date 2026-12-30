@@ -15,6 +15,7 @@ export const DEFAULT_DRAFT_OPTIONS = Object.freeze({
   aggressiveDebounceMs: 120,
   retentionDays: 30,
   maxDrafts: 100,
+  maxVersions: 5,
 });
 
 export class DraftManager {
@@ -102,6 +103,14 @@ export class DraftManager {
       return null;
     }
 
+    const prevVersions = Array.isArray(existing?.versions) ? existing.versions : [];
+    const nextVersions = existing && JSON.stringify(existing.fields) !== JSON.stringify(cleanFields)
+      ? [
+          { at: existing.updatedAt || now, title: existing.title, fields: structuredClone(existing.fields || {}) },
+          ...prevVersions,
+        ].slice(0, this.options.maxVersions || 5)
+      : prevVersions;
+
     const record = {
       id,
       formId: safeFormId,
@@ -112,6 +121,7 @@ export class DraftManager {
       createdAt: existing?.createdAt || now,
       updatedAt: now,
       savedExplicitly: Boolean(explicit || existing?.savedExplicitly),
+      versions: nextVersions,
     };
 
     try {
@@ -142,6 +152,21 @@ export class DraftManager {
   async deleteDraft(id) {
     await this.storage.delete(STORES.drafts, id);
     this._emit({ type: 'deleted', draftId: id });
+  }
+
+  async restoreVersion(id, versionIndex = 0) {
+    const existing = await this.getDraft(id);
+    if (!existing || !Array.isArray(existing.versions) || !existing.versions[versionIndex]) {
+      return null;
+    }
+    const target = existing.versions[versionIndex];
+    return this.saveDraft({
+      formId: existing.formId,
+      draftId: existing.id,
+      title: target.title || existing.title,
+      fields: structuredClone(target.fields || {}),
+      explicit: true,
+    });
   }
 
   async clearFormDraft(formId, draftId = null) {

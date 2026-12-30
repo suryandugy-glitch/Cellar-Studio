@@ -37,6 +37,7 @@ The public homepage is [Cellar Studio](https://cellar-csv.vercel.app/). [Sign in
 | Product | Status | Details |
 | --- | --- | --- |
 | **Cellar Guard** | Working Java 21+ pilot | [Product page](https://cellar-csv.vercel.app/guard.html) and [manual](docs/CELLAR_GUARD_MANUAL.md) |
+| **Cellar Relay** | Free / Beta (Web + SDK) | [Overview](https://cellar-csv.vercel.app/relay.html), [app](https://cellar-csv.vercel.app/relay-app.html), and [separate repo](https://github.com/suryandugy-glitch/Cellar-Relay) |
 | **More products** | Coming soon | No additional names, releases or download dates have been announced |
 
 ### Cellar Guard
