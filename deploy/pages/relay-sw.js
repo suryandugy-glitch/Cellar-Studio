@@ -1,11 +1,9 @@
 /**
- * Cellar Relay — Service Worker (Offline App Shell Cache)
- *
- * Caches ONLY static application shell assets for offline launch.
- * Never caches API requests, submission payloads, or user credentials.
+ * Cellar Relay — Standalone Service Worker (Offline App Shell Cache)
+ * Caches ONLY static application shell assets. Never caches /api/* requests.
  */
 
-const CACHE_NAME = 'cellar-relay-shell-v1';
+const CACHE_NAME = 'cellar-relay-shell-v3';
 const APP_SHELL = [
   './relay.html',
   './relay-app.html',
@@ -13,16 +11,9 @@ const APP_SHELL = [
   './relay.css',
   './relay-icon.svg',
   './relay-manifest.webmanifest',
+  './relay-theme.js',
   './relay-landing.js',
   './relay-app.js',
-  './logo.svg',
-  './company-pages.css',
-  './company-pages.js',
-  './theme-system.css',
-  './theme-system.js',
-  './studio-maximal.css',
-  './studio-footer.css',
-  './studio-motion.css',
   './relay/relay-client.js',
   './relay/relay-state-machine.js',
   './relay/sensitive-fields.js',
@@ -39,7 +30,6 @@ const APP_SHELL = [
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(async cache => {
-      // Cache individually so one optional asset never breaks offline installation
       await Promise.allSettled(APP_SHELL.map(url => cache.add(url)));
     })
   );
@@ -58,32 +48,24 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const { request } = event;
   if (request.method !== 'GET') return;
-
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin) return;
-  // Never cache API endpoints
-  if (url.pathname.startsWith('/api/')) return;
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
 
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
         .then(response => {
-          if (response.ok && (url.pathname.endsWith('/relay.html') || url.pathname.endsWith('/relay-app.html'))) {
+          if (response.ok && (url.pathname.endsWith('/relay.html') || url.pathname.endsWith('/relay-app.html') || url.pathname === '/')) {
             const copy = response.clone();
             caches.open(CACHE_NAME).then(cache => cache.put(request, copy)).catch(() => {});
           }
           return response;
         })
-        .catch(async () => {
-          const cached = await caches.match(request);
-          if (cached) return cached;
-          return caches.match('./relay-offline.html');
-        })
+        .catch(async () => (await caches.match(request)) || caches.match('./relay-offline.html'))
     );
     return;
   }
 
-  // Static shell assets: cache-first with background refresh
   event.respondWith(
     caches.match(request).then(cached => {
       const networkFetch = fetch(request)

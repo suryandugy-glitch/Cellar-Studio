@@ -11,6 +11,7 @@ test('Relay pages, PWA assets, SDK modules, and Products integration are built c
     'relay-app.html',
     'relay-offline.html',
     'relay.css',
+    'relay-theme.js',
     'relay-icon.svg',
     'relay-manifest.webmanifest',
     'relay-sw.js',
@@ -37,9 +38,11 @@ test('Relay pages, PWA assets, SDK modules, and Products integration are built c
     const html = await readFile(resolve(root, page), 'utf8');
     // CSP: no inline executable <script> tags
     assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/i, `${page} must not contain inline scripts`);
-    // Shared theme & footer injection present
-    assert.match(html, /theme-system\.js/, `${page} missing theme-system.js`);
-    assert.match(html, /studio-site-footer/, `${page} missing shared footer`);
+    // Independent Relay shell (own footer + theme toggle; no Cellar Studio page shell)
+    assert.match(html, /relay-standalone/, `${page} missing relay-standalone class`);
+    assert.match(html, /relay-theme\.js/, `${page} missing relay-theme.js`);
+    assert.match(html, /r-footer/, `${page} missing standalone Relay footer`);
+    assert.doesNotMatch(html, /company-pages\.(css|js)/, `${page} must not depend on Cellar Studio page CSS/JS`);
     // Every img has alt
     for (const img of html.matchAll(/<img\b[^>]*>/gi)) {
       assert.match(img[0], /\balt\s*=/i, `${page} image missing alt`);

@@ -1,12 +1,12 @@
 {
   "name": "Cellar Relay",
   "short_name": "Relay",
-  "description": "Offline-first draft recovery, network health detection, and safe submission queuing by Cellar Studio.",
+  "description": "Standalone offline-first draft recovery, network health detection, and safe idempotent submission queue.",
   "start_url": "./relay-app.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f6f5ef",
-  "theme_color": "#151515",
+  "background_color": "#090d16",
+  "theme_color": "#090d16",
   "icons": [
     {
       "src": "./relay-icon.svg",
