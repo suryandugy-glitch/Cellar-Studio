@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f6f5ef">
+  <meta name="description" content="Cellar Relay protects drafts locally, detects unstable internet, queues supported submissions offline, and prevents duplicate writes with idempotency keys.">
+  <meta property="og:title" content="Cellar Relay — Type once. Submit safely.">
+  <meta property="og:description" content="Offline-first draft recovery, network health detection, and safe submission queuing by Cellar Studio. Free and local-first.">
+  <title>Cellar Relay — Offline-first submission protection</title>
+  <link rel="icon" href="./relay-icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="./relay-manifest.webmanifest">
+  <link rel="stylesheet" href="./company-pages.css">
+  <link rel="stylesheet" href="./relay.css">
+  <script src="./company-pages.js" defer></script>
+  <script type="module" src="./relay-landing.js"></script>
+</head>
+<body class="company-page relay-page">
+  <a class="company-skip" href="#main">Skip to main content</a>
+  <header class="company-header">
+    <div class="company-wrap company-nav-row">
+      <a class="company-brand" href="./" aria-label="Cellar Studio home">
+        <img src="./logo.svg" width="35" height="35" alt="">
+        <span>CELLAR <strong>STUDIO</strong></span>
+      </a>
+      <nav class="company-nav" id="company-nav" aria-label="Company navigation">
+        <a href="./">Cellar Studio</a>
+        <a href="./products.html">Products</a>
+        <a href="./relay.html" aria-current="page">Cellar Relay</a>
+        <a href="./relay-app.html">Open Relay</a>
+        <a href="./about.html">About us</a>
+      </nav>
+      <div class="relay-header-right">
+        <button type="button" class="relay-status-pill" id="landing-net-pill" data-net-color="green" title="Check connection status">
+          <span class="relay-dot" aria-hidden="true"></span>
+          <span id="landing-net-label">Connected</span>
+        </button>
+        <button class="company-menu-toggle" type="button" aria-expanded="false" aria-controls="company-nav" aria-label="Open navigation"><span></span><span></span></button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- 1. Hero Section -->
+    <section class="relay-wrap relay-hero" aria-labelledby="relay-hero-title">
+      <div>
+        <div class="relay-hero-brand">
+          <img src="./relay-icon.svg" width="48" height="48" alt="Cellar Relay icon">
+          <span class="relay-badge relay-badge-warning">Free / Beta · Network Resilience</span>
+        </div>
+        <h1 id="relay-hero-title">Type once.<br><em>Submit safely.</em></h1>
+        <p class="relay-lede">Your work survives the connection. Cellar Relay keeps eligible form drafts in local IndexedDB storage, detects unstable internet, queues supported submissions offline, and retries safely using idempotency keys.</p>
+        <div class="relay-actions">
+          <a class="relay-btn relay-btn-primary" href="./relay-app.html">Open Relay</a>
+          <a class="relay-btn" href="#live-demo">Try network failure demo</a>
+          <a class="relay-btn" href="./relay-app.html#sdk">Developer SDK</a>
+        </div>
+        <div class="relay-meta-strip">
+          <span>Core principle: “Bad internet should not mean lost work.”</span>
+          <span>Local-first IndexedDB</span>
+          <span>Zero tracking of drafts</span>
+        </div>
+      </div>
+
+      <!-- 2. Interactive Miniature Network Failure Demonstration -->
+      <aside class="relay-card" id="live-demo" aria-labelledby="demo-title">
+        <div class="relay-card-head">
+          <div>
+            <span class="relay-kicker">Interactive demo · Local-first</span>
+            <h2 id="demo-title">Drop the connection. Keep the draft.</h2>
+          </div>
+          <span class="relay-badge relay-badge-sim" id="landing-sim-badge">Live mode</span>
+        </div>
+        <p class="relay-small relay-muted">Type a message below, toggle simulated offline mode, submit, and refresh this page. Your draft and queued request stay right here in IndexedDB.</p>
+        <form id="landing-demo-form" novalidate>
+          <div class="relay-field">
+            <label for="ld-name">Name <span class="relay-small relay-muted" id="ld-draft-status">Not saved yet</span></label>
+            <input id="ld-name" name="name" type="text" placeholder="Maya Patel (fictional demo)">
+          </div>
+          <div class="relay-field">
+            <label for="ld-message">Message</label>
+            <textarea id="ld-message" name="message" rows="3" placeholder="Write something, toggle offline mode, hit Submit, then refresh the page…"></textarea>
+          </div>
+          <div class="relay-toggle-row" style="margin-bottom:14px">
+            <div>
+              <strong>Simulate offline mode</strong>
+              <div class="relay-small relay-muted">Simulated condition — blocks outbound send only for this demo.</div>
+            </div>
+            <input id="ld-offline-toggle" type="checkbox" aria-label="Simulate offline mode">
+          </div>
+          <div class="relay-actions">
+            <button type="submit" class="relay-btn relay-btn-primary">Submit safely</button>
+            <button type="button" class="relay-btn" id="ld-save-draft">Save draft</button>
+            <button type="button" class="relay-btn" id="ld-duplicate-btn">Test duplicate key</button>
+          </div>
+        </form>
+        <p class="relay-item-note" id="ld-result" role="status" style="margin-top:14px">Ready. Type into the fields above to trigger automatic debounced draft saving.</p>
+      </aside>
+    </section>
+
+    <!-- 3. Problem and Solution -->
+    <section class="relay-section relay-section-tint" aria-labelledby="problem-title">
+      <div class="relay-wrap">
+        <div class="relay-section-head">
+          <span class="relay-kicker">Problem &amp; solution</span>
+          <h2 id="problem-title">Unstable internet breaks normal forms.</h2>
+          <p>Cellar Relay replaces silent data loss and frantic double-clicks with explicit local persistence, honest status reporting, and idempotent delivery semantics.</p>
+        </div>
+        <div class="relay-grid-2">
+          <article class="relay-card relay-card-coral">
+            <span class="relay-kicker">Without Relay</span>
+            <h3>What breaks on flaky connections</h3>
+            <ul class="relay-small" style="padding-left:20px;margin:10px 0 0;display:grid;gap:8px">
+              <li>Refreshing a frozen spinner wipes out paragraphs of text.</li>
+              <li>Tapping Submit twice creates duplicate orders or tickets.</li>
+              <li>Timeouts leave you guessing whether the server received your request.</li>
+              <li>Closing a tab or crashing a browser erases unsent drafts.</li>
+            </ul>
+          </article>
+          <article class="relay-card relay-card-green">
+            <span class="relay-kicker">With Cellar Relay</span>
+            <h3>What survives the connection</h3>
+            <ul class="relay-small" style="padding-left:20px;margin:10px 0 0;display:grid;gap:8px">
+              <li>Eligible fields auto-save locally to IndexedDB with debounced writes.</li>
+              <li>Every logical submission gets a stable operation ID and idempotency key.</li>
+              <li>Timeouts transition to <strong>STATUS_UNKNOWN</strong> until verified — never blind resends.</li>
+              <li>Supported queued submissions resume safely with exponential backoff + jitter.</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Core Features -->
+    <section class="relay-section" aria-labelledby="features-title">
+      <div class="relay-wrap">
+        <div class="relay-section-head">
+          <span class="relay-kicker">Core capabilities</span>
+          <h2 id="features-title">Built as real engineering infrastructure.</h2>
+          <p>Every feature works independently in the browser and is exposed through a clean, zero-dependency JavaScript/TypeScript SDK.</p>
+        </div>
+        <div class="relay-grid-3">
+          <article class="relay-card">
+            <span class="relay-kicker">01 / Persistence</span>
+            <h3>Automatic Draft Recovery</h3>
+            <p class="relay-small relay-muted">Debounced saves to IndexedDB across refreshes, tab closures, and restarts. Excludes passwords, OTPs, payment fields, and sensitive inputs by default.</p>
+          </article>
+          <article class="relay-card">
+            <span class="relay-kicker">02 / Telemetry</span>
+            <h3>Network Health Detection</h3>
+            <p class="relay-small relay-muted">Combines browser events with timeout-bounded probes to <code>/api/relay/health</code>, latency history, and adaptive polling intervals.</p>
+          </article>
+          <article class="relay-card">
+            <span class="relay-kicker">03 / Reliability</span>
+            <h3>Offline Submission Queue</h3>
+            <p class="relay-small relay-muted">Persists queue state before sending, coordinates tabs with Web Locks + BroadcastChannel, and retries only safe transient errors.</p>
+          </article>
+          <article class="relay-card">
+            <span class="relay-kicker">04 / Consistency</span>
+            <h3>Duplicate Prevention</h3>
+            <p class="relay-small relay-muted">Stable idempotency keys + canonical SHA-256 payload hashing detect replays (200) and conflicting reuse (409) when backed by a compliant server.</p>
+          </article>
+          <article class="relay-card">
+            <span class="relay-kicker">05 / Visibility</span>
+            <h3>Recovery Center</h3>
+            <p class="relay-small relay-muted">Unified search and filter view for drafts, pending, failed, delivered, and unknown-status records. Restore, retry, verify, delete, or export JSON/TXT.</p>
+          </article>
+          <article class="relay-card">
+            <span class="relay-kicker">06 / Resilience</span>
+            <h3>Bad-Network Mode</h3>
+            <p class="relay-small relay-muted">Prioritizes text, disables optional animations, reduces background probes, saves drafts aggressively, and queues supported actions cleanly.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. How it works (State Machine) -->
+    <section class="relay-section relay-section-tint" aria-labelledby="how-title">
+      <div class="relay-wrap">
+        <div class="relay-section-head">
+          <span class="relay-kicker">Submission state machine</span>
+          <h2 id="how-title">Explicit states. No guessing.</h2>
+          <p>Queue state is persisted before every network call. Interrupted sends after a browser refresh become STATUS_UNKNOWN rather than silent duplicates.</p>
+        </div>
+        <div class="relay-pipeline">
+          <div class="relay-step"><span class="relay-step-num">STATE 01</span><h3>DRAFT → QUEUED</h3><p>Auto-saved locally; assigned operation ID and unique idempotency key before dispatch.</p></div>
+          <div class="relay-step"><span class="relay-step-num">STATE 02</span><h3>SENDING</h3><p>Single-tab lease acquired via Web Locks API so duplicate tabs do not double-send.</p></div>
+          <div class="relay-step"><span class="relay-step-num">STATE 03</span><h3>RETRY_WAIT / UNKNOWN</h3><p>Transient 503/429 waits with backoff + jitter. Timeouts halt for explicit status verification.</p></div>
+          <div class="relay-step"><span class="relay-step-num">STATE 04</span><h3>DELIVERED</h3><p>Confirmed by server receipt. Replaying the same key returns the original receipt safely.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. Recovery Center Preview -->
+    <section class="relay-section" aria-labelledby="recovery-preview-title">
+      <div class="relay-wrap relay-grid-2" style="align-items:center">
+        <div>
+          <span class="relay-kicker">Recovery Center</span>
+          <h2 id="recovery-preview-title" style="font-family:'Space Grotesk',sans-serif;font-size:clamp(2rem,4vw,3.4rem);letter-spacing:-0.05em;margin:0 0 14px">One place for everything waiting on the network.</h2>
+          <p class="relay-lede">Inspect saved drafts, queued operations, retry counters, server receipts, and unknown-status requests. Export your own drafts as JSON or plain text at any time.</p>
+          <a class="relay-btn relay-btn-primary" href="./relay-app.html#recovery">Open Recovery Center</a>
+        </div>
+        <div class="relay-card relay-card-yellow">
+          <div class="relay-list">
+            <div class="relay-item">
+              <div class="relay-item-top"><strong>Field report — Tower 4 outage</strong><span class="relay-badge relay-badge-warning">Queued</span></div>
+              <div class="relay-item-meta"><span>Key: rlk_demo_9a2f…</span><span>Retries: 0 / 5</span><span>Safe retry</span></div>
+            </div>
+            <div class="relay-item">
+              <div class="relay-item-top"><strong>Exam reflection essay (autosaved)</strong><span class="relay-badge">Draft</span></div>
+              <div class="relay-item-meta"><span>IndexedDB local</span><span>Last saved: just now</span></div>
+            </div>
+            <div class="relay-item">
+              <div class="relay-item-top"><strong>Support ticket #1042</strong><span class="relay-badge relay-badge-success">Delivered</span></div>
+              <div class="relay-item-meta"><span>Idempotent replay safe</span><span>Receipt verified</span></div>
+            </div>
+          </div>
+          <p class="relay-small" style="margin:12px 0 0"><strong>Preview illustration:</strong> Open the app to manage your actual local records.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. Developer SDK -->
+    <section class="relay-section relay-section-tint" aria-labelledby="sdk-title">
+      <div class="relay-wrap relay-grid-2" style="align-items:center">
+        <div>
+          <span class="relay-kicker">Developer SDK · ES Modules + TypeScript</span>
+          <h2 id="sdk-title" style="font-family:'Space Grotesk',sans-serif;font-size:clamp(2rem,4vw,3.4rem);letter-spacing:-0.05em;margin:0 0 14px">Add resilience in ten lines of JavaScript.</h2>
+          <p class="relay-lede">Use the reusable <code>CellarRelay</code> client on any website or web app. Includes full TypeScript definitions (<code>relay-client.d.ts</code>) and reference server idempotency handlers.</p>
+          <div class="relay-actions">
+            <a class="relay-btn relay-btn-primary" href="./relay-app.html#sdk">View SDK docs</a>
+            <a class="relay-btn" href="./relay/relay-client.d.ts">TypeScript types</a>
+          </div>
+        </div>
+        <div class="relay-code-wrap">
+          <div class="relay-code-bar"><span>quickstart.js</span><button type="button" class="relay-btn relay-btn-sm" data-copy-target="landing-sdk-code">Copy</button></div>
+          <pre><code id="landing-sdk-code">import { CellarRelay } from './relay/relay-client.js';
+
+const relay = new CellarRelay({
+  applicationId: 'example-app',
+  endpoint: '/api/relay/submit',
+});
+
+relay.enableDraftRecovery('contact-form');
+relay.onNetworkChange((status) => console.log(status));
+
+await relay.submit({
+  formId: 'contact-form',
+  payload: formData,
+});</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8. Privacy and Honest Scope -->
+    <section class="relay-section" aria-labelledby="privacy-title">
+      <div class="relay-wrap">
+        <div class="relay-section-head">
+          <span class="relay-kicker">Privacy &amp; technical honesty</span>
+          <h2 id="privacy-title">Local-first by default. Clear about limits.</h2>
+          <p>We never claim that a normal web page can override operating system boundaries or monitor unrelated applications.</p>
+        </div>
+        <div class="relay-grid-2">
+          <article class="relay-card">
+            <h3>What Cellar Relay does</h3>
+            <ul class="relay-small" style="padding-left:20px;display:grid;gap:8px">
+              <li>Stores drafts locally inside this browser’s IndexedDB — no hidden uploads.</li>
+              <li>Excludes password, OTP, payment card, hidden, and <code>data-relay-ignore</code> inputs.</li>
+              <li>Lets you export all drafts (JSON/TXT) or permanently delete all local data.</li>
+              <li>Provides an opt-in Manifest V3 browser extension prototype for Phase 2.</li>
+            </ul>
+          </article>
+          <article class="relay-card">
+            <h3>Important limitations</h3>
+            <ul class="relay-small" style="padding-left:20px;display:grid;gap:8px">
+              <li>Local browser data is <strong>not claimed to be encrypted at rest</strong>; avoid entering secrets.</li>
+              <li>Clearing browser storage or OS quota eviction can permanently remove saved drafts.</li>
+              <li>A website cannot monitor other installed apps, native keyboards, or third-party sites.</li>
+              <li>Exactly-once delivery requires cooperating server-side idempotency storage.</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 9. FAQ -->
+    <section class="relay-section relay-section-tint" aria-labelledby="faq-title">
+      <div class="relay-wrap">
+        <div class="relay-section-head">
+          <span class="relay-kicker">Frequently asked questions</span>
+          <h2 id="faq-title">Answers before you rely on it.</h2>
+          <p>Short, honest explanations of how Relay works today and what is planned next.</p>
+        </div>
+        <div class="relay-faq">
+          <details>
+            <summary>Is Cellar Relay free?</summary>
+            <p>Yes. Cellar Relay is free software built by Cellar Studio, with no subscriptions, ads, or hidden analytics on draft contents.</p>
+          </details>
+          <details>
+            <summary>Does Bad-Network Mode actually make my internet faster?</summary>
+            <p>No. Bad-Network Mode does not alter your ISP or cellular speed. Inside supported apps it prioritizes text, disables optional animations, reduces background probe frequency, saves drafts more aggressively, and queues supported submissions locally.</p>
+          </details>
+          <details>
+            <summary>What happens when a request times out after leaving my device?</summary>
+            <p>Relay marks it as <code>STATUS_UNKNOWN</code> instead of blindly resending it. You can check status against <code>/api/relay/status</code> or retry safely when the destination supports idempotency keys.</p>
+          </details>
+          <details>
+            <summary>Does Cellar Relay work across every app on my phone or laptop?</summary>
+            <p>No. The web app protects forms inside Relay and websites that integrate the JavaScript SDK. Opt-in third-party web support is scoped to a separate Manifest V3 browser extension prototype. Optional Android IME keyboard support is documented as a separate future phase.</p>
+          </details>
+          <details>
+            <summary>How is the demo backend persisted?</summary>
+            <p>The API supports durable PostgreSQL persistence through Supabase when configured. Without Supabase credentials, it runs in atomic ephemeral memory and explicitly labels every response with <code>persistence: "ephemeral-memory"</code>.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- 10. Launch Relay CTA -->
+    <section class="relay-section" aria-labelledby="launch-title">
+      <div class="relay-wrap relay-card relay-card-yellow" style="display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap">
+        <div>
+          <span class="relay-kicker">Ready to test it?</span>
+          <h2 id="launch-title" style="font-size:clamp(2rem,4vw,3.2rem);margin:0 0 8px">Open Cellar Relay.</h2>
+          <p style="margin:0;max-width:52ch">Try the Network Simulator, inspect the Recovery Center, test duplicate idempotency keys, and explore the Developer SDK.</p>
+        </div>
+        <div class="relay-actions">
+          <a class="relay-btn" href="./relay-app.html">Launch Relay App</a>
+          <a class="relay-btn" href="./products.html">All Products</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 11. Existing Cellar Studio Footer -->
+  <!-- STUDIO_FOOTER -->
+</body>
+</html>

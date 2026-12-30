@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "build": "node deploy/build-vercel.mjs",
-    "test:site": "npm run build && node deploy/theme.test.mjs && node --test deploy/guard-engine.test.mjs deploy/site-assistant.test.mjs deploy/account.test.mjs"
+    "test:site": "npm run build && node deploy/theme.test.mjs && node --test deploy/guard-engine.test.mjs deploy/site-assistant.test.mjs deploy/account.test.mjs",
+    "test:relay": "npm run build && node --test deploy/relay.test.mjs deploy/relay-api.test.mjs deploy/relay-build.test.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "0.12.7",

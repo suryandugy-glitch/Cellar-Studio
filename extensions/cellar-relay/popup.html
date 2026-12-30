@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Cellar Relay</title>
+  <style>
+    body { width: 320px; margin: 0; padding: 14px; font: 500 13px/1.45 system-ui, sans-serif; background: #f6f5ef; color: #151515; }
+    h1 { margin: 0 0 6px; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+    .card { border: 2px solid #151515; background: #fffef9; padding: 10px; margin-bottom: 10px; box-shadow: 3px 3px 0 #151515; }
+    button { width: 100%; margin-top: 6px; padding: 8px 10px; border: 2px solid #151515; background: #ffdf70; color: #151515; font-weight: 800; cursor: pointer; }
+    button.secondary { background: #fffef9; }
+    button.danger { background: #ffc3b1; }
+    small { display: block; color: #464540; font-size: 11px; }
+    #status { margin-top: 8px; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <h1><img src="icon.svg" width="22" height="22" alt=""> Cellar Relay</h1>
+  <div class="card">
+    <strong id="origin">Current site</strong>
+    <small>Local-only opt-in draft recovery. Never reads passwords, OTPs, or payment fields. Never submits forms automatically.</small>
+    <button id="toggle-site" type="button">Enable for this site</button>
+  </div>
+  <div class="card">
+    <strong id="draft-info">No saved draft for this site</strong>
+    <button id="restore-btn" type="button" class="secondary" disabled>Restore draft into page</button>
+    <button id="delete-btn" type="button" class="danger" disabled>Delete site draft</button>
+  </div>
+  <p id="status" role="status"></p>
+  <script src="popup.js"></script>
+</body>
+</html>

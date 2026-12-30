@@ -39,6 +39,7 @@ const demo = (await readFile(new URL(web + '/index.html', root), 'utf8'))
   .replace('<body>', '<body class="cellar-workspace-demo">');
 await rm(output, { recursive: true, force: true });
 await mkdir(new URL('samples/', output), { recursive: true });
+await mkdir(new URL('relay/', output), { recursive: true });
 await writeFile(new URL('index.html', output), restrictConnections(studio));
 await writeFile(new URL('studio.html', output), restrictConnections(studio));
 await writeFile(new URL('guard.html', output), restrictConnections(landing));
@@ -48,7 +49,7 @@ if (workspaceOrigin) {
     .replace('<title>', '<meta name="robots" content="noindex">\n  <title>');
   await writeFile(new URL('workspace.html', output), restrictConnections(workspace, workspaceOrigin));
 }
-for (const page of ['walkthrough.html', 'guide.html', 'manual.html', 'workplace.html', 'handbook.html', 'products.html', 'agents.html', 'about.html', 'team.html', 'product-status.html', 'security.html', 'contribute.html', 'licenses.html', 'certifications.html', 'privacy.html', 'terms.html', 'policies.html', 'cookie-policy.html', 'refund-policy.html', 'business.html', 'contact.html', 'guard-app.html', 'themes.html', 'signin.html', 'account.html']) {
+for (const page of ['walkthrough.html', 'guide.html', 'manual.html', 'workplace.html', 'handbook.html', 'products.html', 'agents.html', 'about.html', 'team.html', 'product-status.html', 'security.html', 'contribute.html', 'licenses.html', 'certifications.html', 'privacy.html', 'terms.html', 'policies.html', 'cookie-policy.html', 'refund-policy.html', 'business.html', 'contact.html', 'guard-app.html', 'themes.html', 'signin.html', 'account.html', 'relay.html', 'relay-app.html', 'relay-offline.html']) {
   const html = await readFile(new URL(site + '/' + page, root), 'utf8');
   await writeFile(new URL(page, output), restrictConnections(html));
   if (page === 'guide.html' && !workspaceOrigin) {
@@ -68,6 +69,8 @@ const assets = [
   ...['studio-motion.css'].map(name => ({ source: site + '/' + name, name })),
   ...['site-assistant.css', 'site-assistant.js', 'assistant-search.js', 'studio-maximal.css', 'guard-demo.css', 'guard-demo.js', 'guard-app.css', 'guard-app.js', 'guard-worker.js', 'guard-engine.js', 'guard-contract-review.js', 'guard-breakage-lab.js', 'theme-system.css', 'theme-system.js', 'theme-studio.css', 'theme-studio.js', 'studio-footer.css', 'cookie-consent.css', 'cookie-consent.js', 'landing.css', 'product-theme.css', 'product-shell.js', 'detail-shell.css', 'detail-shell.js', 'explore-base.css', 'minimal-brutal.css', 'neo-bento.css', 'studio-vision.css', 'company-pages.css', 'company-pages.js', 'manual.css', 'enquiry-form.js', 'verification-schematic.svg', 'walkthrough.js', 'guide.js', 'trace-grid.svg', 'studio.css', 'studio-brutalist.css', 'studio.js'].map(name => ({ source: site + '/' + name, name })),
   ...['app.css', 'app.js', 'logo.svg'].map(name => ({ source: web + '/' + name, name })),
+  ...['relay.css', 'relay-icon.svg', 'relay-manifest.webmanifest', 'relay-sw.js', 'relay-landing.js', 'relay-app.js'].map(name => ({ source: site + '/' + name, name })),
+  ...['relay-client.js', 'relay-client.d.ts', 'relay-state-machine.js', 'sensitive-fields.js', 'idempotency-manager.js', 'retry-engine.js', 'indexeddb-adapter.js', 'draft-manager.js', 'network-monitor.js', 'queue-manager.js', 'recovery-manager.js', 'network-simulator.js'].map(name => ({ source: site + '/relay/' + name, name: 'relay/' + name })),
   ...['passing.csv', 'passing.json', 'breaking.csv', 'breaking.json', 'fixed.csv', 'fixed.json']
     .map(file => ({ source: site + '/samples/' + file, name: 'samples/' + file }))
 ];
@@ -87,4 +90,4 @@ for (const entry of await readdir(output, { withFileTypes: true })) {
     .replaceAll('href="./studio.html#possibilities"', 'href="./#possibilities"');
   if (html !== original) await writeFile(file, html);
 }
-console.log('Built Cellar Studio and its sole product, Cellar Guard, in build/vercel.');
+console.log('Built Cellar Studio with Cellar Guard and Cellar Relay in build/vercel.');

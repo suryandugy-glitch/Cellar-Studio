@@ -1,0 +1,128 @@
+/**
+ * Cellar Relay — Recovery Center Aggregator
+ *
+ * Combines saved drafts and submission records with search, filtering,
+ * and portable JSON/TXT exports.
+ */
+
+import { STATE_META, SUBMISSION_STATES } from './relay-state-machine.js';
+
+export class RecoveryManager {
+  constructor(draftManager, queueManager) {
+    this.draftManager = draftManager;
+    this.queueManager = queueManager;
+  }
+
+  async listEntries({ query = '', filter = 'all' } = {}) {
+    const [drafts, queueItems] = await Promise.all([
+      this.draftManager.getDrafts(),
+      this.queueManager.getAll(),
+    ]);
+
+    const entries = [
+      ...drafts.map(draft => ({
+        kind: 'draft',
+        id: draft.id,
+        formId: draft.formId,
+        title: draft.title || `Draft (${draft.formId})`,
+        status: SUBMISSION_STATES.DRAFT,
+        statusLabel: STATE_META[SUBMISSION_STATES.DRAFT].label,
+        tone: STATE_META[SUBMISSION_STATES.DRAFT].tone,
+        updatedAt: draft.updatedAt || draft.createdAt,
+        retryCount: 0,
+        preview: Object.values(draft.fields || {}).filter(Boolean).join(' · ').slice(0, 140),
+        raw: draft,
+      })),
+      ...queueItems.map(item => {
+        const meta = STATE_META[item.status] || { label: item.status, tone: 'neutral' };
+        const preview = Object.values(item.payload || {}).filter(v => typeof v === 'string' && v.trim()).join(' · ').slice(0, 140);
+        return {
+          kind: 'submission',
+          id: item.id,
+          operationId: item.operationId,
+          idempotencyKey: item.idempotencyKey,
+          formId: item.formId,
+          title: item.payload?.subject || item.payload?.name || `Submission (${item.formId})`,
+          status: item.status,
+          statusLabel: meta.label,
+          tone: meta.tone,
+          updatedAt: item.updatedAt || item.createdAt,
+          retryCount: item.retryCount || 0,
+          maxRetries: item.maxRetries || 5,
+          lastError: item.lastError || '',
+          simulated: Boolean(item.simulated),
+          safeToRetry: Boolean(item.safeToRetry),
+          preview,
+          raw: item,
+        };
+      }),
+    ];
+
+    const normalizedFilter = String(filter || 'all').toLowerCase();
+    const filtered = entries.filter(entry => {
+      if (normalizedFilter === 'drafts') return entry.kind === 'draft';
+      if (normalizedFilter === 'pending') {
+        return [SUBMISSION_STATES.QUEUED, SUBMISSION_STATES.SENDING, SUBMISSION_STATES.RETRY_WAIT].includes(entry.status);
+      }
+      if (normalizedFilter === 'failed') return entry.status === SUBMISSION_STATES.FAILED;
+      if (normalizedFilter === 'delivered') return entry.status === SUBMISSION_STATES.DELIVERED;
+      if (normalizedFilter === 'unknown') return entry.status === SUBMISSION_STATES.STATUS_UNKNOWN;
+      if (normalizedFilter === 'cancelled') return entry.status === SUBMISSION_STATES.CANCELLED;
+      return true;
+    });
+
+    const term = String(query || '').trim().toLowerCase();
+    const searched = term
+      ? filtered.filter(entry =>
+          [entry.title, entry.formId, entry.preview, entry.id, entry.idempotencyKey, entry.statusLabel, entry.lastError]
+            .filter(Boolean)
+            .some(value => String(value).toLowerCase().includes(term))
+        )
+      : filtered;
+
+    return searched.sort((a, b) => Date.parse(b.updatedAt || 0) - Date.parse(a.updatedAt || 0));
+  }
+
+  async exportAllAsJSON() {
+    const [drafts, queue] = await Promise.all([
+      this.draftManager.getDrafts(),
+      this.queueManager.getAll(),
+    ]);
+    return JSON.stringify({
+      exportedAt: new Date().toISOString(),
+      product: 'Cellar Relay',
+      version: 1,
+      notice: 'Local browser export. Review before sharing; this file may contain your draft text.',
+      drafts,
+      submissions: queue,
+    }, null, 2);
+  }
+
+  async exportAllAsText() {
+    const [drafts, queue] = await Promise.all([
+      this.draftManager.getDrafts(),
+      this.queueManager.getAll(),
+    ]);
+    const lines = [
+      'Cellar Relay Recovery Export',
+      `Exported: ${new Date().toISOString()}`,
+      `Drafts: ${drafts.length} | Submissions: ${queue.length}`,
+      '========================================',
+      '',
+    ];
+    for (const draft of drafts) {
+      lines.push(this.draftManager.exportDraftAsText(draft));
+      lines.push('----------------------------------------');
+    }
+    for (const item of queue) {
+      lines.push(`Submission: ${item.operationId}`);
+      lines.push(`Status: ${item.status} | Retries: ${item.retryCount}`);
+      lines.push(`Idempotency Key: ${item.idempotencyKey}`);
+      lines.push(`Updated: ${item.updatedAt}`);
+      if (item.lastError) lines.push(`Note: ${item.lastError}`);
+      lines.push(`Payload: ${JSON.stringify(item.payload)}`);
+      lines.push('----------------------------------------');
+    }
+    return lines.join('\n').trim() + '\n';
+  }
+}

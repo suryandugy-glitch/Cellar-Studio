@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f6f5ef">
+  <meta name="description" content="Cellar Relay web application: automatic draft recovery, network health monitoring, offline submission queue, Recovery Center, Network Simulator, and Developer SDK.">
+  <title>Cellar Relay App — Draft recovery &amp; offline queue</title>
+  <link rel="icon" href="./relay-icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="./relay-manifest.webmanifest">
+  <link rel="stylesheet" href="./company-pages.css">
+  <link rel="stylesheet" href="./relay.css">
+  <script src="./company-pages.js" defer></script>
+  <script type="module" src="./relay-app.js"></script>
+</head>
+<body class="company-page relay-page">
+  <a class="company-skip" href="#main">Skip to application</a>
+
+  <div class="relay-bad-net-banner" id="bad-network-banner" hidden>
+    <div class="relay-wrap">
+      <span>BAD-NETWORK MODE ACTIVE — Animations disabled, probes reduced, aggressive local draft saving enabled. (Does not change actual internet speed.)</span>
+      <button type="button" class="relay-btn relay-btn-sm" id="banner-disable-bnm">Disable</button>
+    </div>
+  </div>
+
+  <header class="company-header">
+    <div class="company-wrap company-nav-row">
+      <a class="company-brand" href="./relay.html" aria-label="Cellar Relay overview">
+        <img src="./relay-icon.svg" width="35" height="35" alt="">
+        <span>CELLAR <strong>RELAY</strong></span>
+      </a>
+      <nav class="company-nav" id="company-nav" aria-label="Studio navigation">
+        <a href="./">Cellar Studio</a>
+        <a href="./products.html">Products</a>
+        <a href="./relay.html">Overview page</a>
+        <a href="./relay-app.html" aria-current="page">Relay App</a>
+      </nav>
+      <div class="relay-header-right">
+        <button type="button" class="relay-status-pill" id="app-net-pill" data-net-color="green" title="Click to probe network health now">
+          <span class="relay-dot" aria-hidden="true"></span>
+          <span id="app-net-label">Connected</span>
+        </button>
+        <button class="company-menu-toggle" type="button" aria-expanded="false" aria-controls="company-nav" aria-label="Open navigation"><span></span><span></span></button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="relay-wrap relay-app-shell">
+    <aside class="relay-sidebar" role="tablist" aria-label="Cellar Relay workspace">
+      <button class="relay-nav-tab" role="tab" type="button" id="tab-overview" data-tab="overview" aria-selected="true" aria-controls="panel-overview">
+        <span>Overview</span>
+      </button>
+      <button class="relay-nav-tab" role="tab" type="button" id="tab-drafts" data-tab="drafts" aria-selected="false" aria-controls="panel-drafts">
+        <span>Drafts</span><span class="relay-nav-count" id="count-drafts">0</span>
+      </button>
+      <button class="relay-nav-tab" role="tab" type="button" id="tab-queue" data-tab="queue" aria-selected="false" aria-controls="panel-queue">
+        <span>Submission Queue</span><span class="relay-nav-count" id="count-queue">0</span>
+      </button>
+      <button class="relay-nav-tab" role="tab" type="button" id="tab-recovery" data-tab="recovery" aria-selected="false" aria-controls="panel-recovery">
+        <span>Recovery Center</span><span class="relay-nav-count" id="count-recovery">0</span>
+      </button>
+      <button class="relay-nav-tab" role="tab" type="button" id="tab-simulator" data-tab="simulator" aria-selected="false" aria-controls="panel-simulator">
+        <span>Network Simulator</span>
+      </button>
+      <button class="relay-nav-tab" role="tab" type="button" id="tab-settings" data-tab="settings" aria-selected="false" aria-controls="panel-settings">
+        <span>Settings</span>
+      </button>
+      <button class="relay-nav-tab" role="tab" type="button" id="tab-sdk" data-tab="sdk" aria-selected="false" aria-controls="panel-sdk">
+        <span>Developer SDK</span>
+      </button>
+
+      <div class="relay-sidebar-box">
+        <strong style="display:block;margin-bottom:6px">Local-First Privacy</strong>
+        <p class="relay-small relay-muted" style="margin:0 0 8px">Drafts stay in this browser’s IndexedDB. Passwords, OTPs, and payment fields are excluded by default.</p>
+        <span class="relay-badge" id="sidebar-persistence-badge">Checking API…</span>
+      </div>
+    </aside>
+
+    <div class="relay-workspace">
+      <!-- PANEL: OVERVIEW -->
+      <section class="relay-panel" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview">
+        <div class="relay-panel-header">
+          <div>
+            <span class="relay-kicker">Cellar Relay / Workspace</span>
+            <h1>Overview</h1>
+          </div>
+          <div class="relay-actions">
+            <button type="button" class="relay-btn relay-btn-sm" id="overview-probe-btn">Probe network</button>
+            <button type="button" class="relay-btn relay-btn-sm relay-btn-primary" id="overview-flush-btn">Flush safe queue</button>
+          </div>
+        </div>
+
+        <div class="relay-grid-4">
+          <div class="relay-stat"><strong id="stat-drafts">0</strong><span>Saved drafts</span></div>
+          <div class="relay-stat"><strong id="stat-pending">0</strong><span>Queued / retrying</span></div>
+          <div class="relay-stat"><strong id="stat-delivered">0</strong><span>Delivered</span></div>
+          <div class="relay-stat"><strong id="stat-attention">0</strong><span>Failed / unknown</span></div>
+        </div>
+
+        <div class="relay-grid-2">
+          <article class="relay-card">
+            <div class="relay-card-head">
+              <div>
+                <span class="relay-kicker">Network health</span>
+                <h2 id="ov-net-heading">Connected</h2>
+              </div>
+              <span class="relay-badge" id="ov-net-sim-badge" hidden>Simulated</span>
+            </div>
+            <p class="relay-small relay-muted" id="ov-net-detail">Combining browser events with controlled probes to /api/relay/health.</p>
+            <div class="relay-item-meta" style="margin-top:12px">
+              <span id="ov-latency">Latency: —</span>
+              <span id="ov-checked">Last check: —</span>
+              <span id="ov-browser-online">Browser flag: —</span>
+            </div>
+          </article>
+
+          <article class="relay-card relay-card-yellow">
+            <span class="relay-kicker">Resilience control</span>
+            <h2>Bad-Network Mode</h2>
+            <p class="relay-small" style="margin:0 0 14px">Prioritize text, disable optional animations, reduce probe frequency, and save drafts aggressively on unreliable links.</p>
+            <label class="relay-toggle-row" for="ov-bad-net-toggle" style="background:#fffef9">
+              <span><strong>Enable Bad-Network Mode</strong></span>
+              <input id="ov-bad-net-toggle" type="checkbox">
+            </label>
+          </article>
+        </div>
+
+        <article class="relay-card">
+          <div class="relay-card-head">
+            <div>
+              <span class="relay-kicker">Quick capture · Auto-saved to IndexedDB</span>
+              <h2>Protected Demo Form</h2>
+            </div>
+            <span class="relay-badge" id="ov-draft-status">Idle</span>
+          </div>
+          <p class="relay-small relay-muted">Use fictional test data only. Notice how the password and OTP fields below are intentionally excluded from draft storage.</p>
+          <form id="demo-form" novalidate>
+            <div class="relay-field-row">
+              <div class="relay-field">
+                <label for="df-name">Name</label>
+                <input id="df-name" name="name" type="text" placeholder="Maya Patel">
+              </div>
+              <div class="relay-field">
+                <label for="df-email">Email</label>
+                <input id="df-email" name="email" type="email" placeholder="maya.patel@example.test">
+              </div>
+            </div>
+            <div class="relay-field">
+              <label for="df-subject">Subject</label>
+              <input id="df-subject" name="subject" type="text" placeholder="Field survey report (demo)">
+            </div>
+            <div class="relay-field">
+              <label for="df-message">Message</label>
+              <textarea id="df-message" name="message" placeholder="Type a message, switch to Network Simulator, simulate offline mode, submit, refresh, and recover."></textarea>
+            </div>
+            <div class="relay-field-row">
+              <div class="relay-field">
+                <label for="df-password">Password <span class="relay-badge">Excluded</span></label>
+                <input id="df-password" name="password" type="password" autocomplete="current-password" placeholder="Never saved by Relay">
+              </div>
+              <div class="relay-field">
+                <label for="df-otp">One-time code (OTP) <span class="relay-badge">Excluded</span></label>
+                <input id="df-otp" name="otp" type="text" autocomplete="one-time-code" placeholder="Never saved by Relay">
+              </div>
+            </div>
+            <label class="relay-toggle-row" for="df-safe-retry" style="margin-bottom:14px">
+              <div>
+                <strong>Destination supports safe retry (Idempotency-Key)</strong>
+                <div class="relay-small relay-muted">Disable this to verify Relay requires manual review before retrying unsupported destinations.</div>
+              </div>
+              <input id="df-safe-retry" type="checkbox" checked>
+            </label>
+            <div class="relay-actions">
+              <button type="submit" class="relay-btn relay-btn-primary">Submit safely</button>
+              <button type="button" class="relay-btn" id="df-save-draft">Save Draft</button>
+              <button type="button" class="relay-btn" id="df-fill-sample">Fill fictional sample</button>
+              <button type="button" class="relay-btn" id="df-clear-form">Clear form</button>
+            </div>
+          </form>
+        </article>
+
+        <article class="relay-card">
+          <div class="relay-card-head">
+            <div><span class="relay-kicker">Connection probe history</span><h3>Recent Events</h3></div>
+          </div>
+          <div class="relay-log-list" id="overview-log-list" aria-live="polite"></div>
+        </article>
+      </section>
+
+      <!-- PANEL: DRAFTS -->
+      <section class="relay-panel" id="panel-drafts" role="tabpanel" aria-labelledby="tab-drafts" hidden>
+        <div class="relay-panel-header">
+          <div>
+            <span class="relay-kicker">Local IndexedDB store</span>
+            <h1>Drafts</h1>
+          </div>
+          <div class="relay-actions">
+            <button type="button" class="relay-btn relay-btn-sm relay-btn-primary" id="new-draft-btn">New standalone draft</button>
+            <button type="button" class="relay-btn relay-btn-sm" id="drafts-export-json">Export JSON</button>
+            <button type="button" class="relay-btn relay-btn-sm" id="drafts-export-txt">Export TXT</button>
+          </div>
+        </div>
+
+        <article class="relay-card" id="draft-editor-card" hidden>
+          <div class="relay-card-head">
+            <div><span class="relay-kicker">Draft editor</span><h2 id="draft-editor-title">Edit draft</h2></div>
+            <button type="button" class="relay-btn relay-btn-sm" id="draft-editor-close">Close</button>
+          </div>
+          <form id="draft-editor-form" novalidate>
+            <input type="hidden" id="de-id">
+            <div class="relay-field">
+              <label for="de-title">Draft title</label>
+              <input id="de-title" type="text" placeholder="Meeting notes or form subject">
+            </div>
+            <div class="relay-field">
+              <label for="de-content">Body text</label>
+              <textarea id="de-content" rows="6" placeholder="Write freely — auto-saved to IndexedDB on every pause."></textarea>
+            </div>
+            <div class="relay-actions">
+              <button type="submit" class="relay-btn relay-btn-primary">Save draft</button>
+              <button type="button" class="relay-btn" id="de-restore-to-demo">Restore to Demo Form</button>
+            </div>
+          </form>
+        </article>
+
+        <div class="relay-list" id="drafts-list"></div>
+      </section>
+
+      <!-- PANEL: SUBMISSION QUEUE -->
+      <section class="relay-panel" id="panel-queue" role="tabpanel" aria-labelledby="tab-queue" hidden>
+        <div class="relay-panel-header">
+          <div>
+            <span class="relay-kicker">Persistent state machine</span>
+            <h1>Submission Queue</h1>
+          </div>
+          <div class="relay-actions">
+            <button type="button" class="relay-btn relay-btn-sm relay-btn-primary" id="queue-flush-btn">Retry eligible items</button>
+            <button type="button" class="relay-btn relay-btn-sm" id="queue-refresh-btn">Refresh</button>
+          </div>
+        </div>
+        <p class="relay-small relay-muted" style="margin:0">Every operation persists to IndexedDB before dispatch and uses Web Locks (with localStorage lease fallback) to prevent concurrent duplicate tab processing.</p>
+        <div class="relay-list" id="queue-list"></div>
+      </section>
+
+      <!-- PANEL: RECOVERY CENTER -->
+      <section class="relay-panel" id="panel-recovery" role="tabpanel" aria-labelledby="tab-recovery" hidden>
+        <div class="relay-panel-header">
+          <div>
+            <span class="relay-kicker">Unified view</span>
+            <h1>Recovery Center</h1>
+          </div>
+          <div class="relay-actions">
+            <button type="button" class="relay-btn relay-btn-sm" id="rc-export-json">Export all JSON</button>
+            <button type="button" class="relay-btn relay-btn-sm" id="rc-export-txt">Export all TXT</button>
+          </div>
+        </div>
+
+        <div class="relay-toolbar">
+          <input type="search" id="rc-search" placeholder="Search drafts, subjects, keys, statuses, or notes…" aria-label="Search recovery records">
+        </div>
+        <div class="relay-chips" role="group" aria-label="Filter recovery items">
+          <button type="button" class="relay-chip" data-rc-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="relay-chip" data-rc-filter="drafts" aria-pressed="false">Drafts</button>
+          <button type="button" class="relay-chip" data-rc-filter="pending" aria-pressed="false">Pending</button>
+          <button type="button" class="relay-chip" data-rc-filter="failed" aria-pressed="false">Failed</button>
+          <button type="button" class="relay-chip" data-rc-filter="unknown" aria-pressed="false">Status unknown</button>
+          <button type="button" class="relay-chip" data-rc-filter="delivered" aria-pressed="false">Delivered</button>
+          <button type="button" class="relay-chip" data-rc-filter="cancelled" aria-pressed="false">Cancelled</button>
+        </div>
+        <div class="relay-list" id="recovery-list"></div>
+      </section>
+
+      <!-- PANEL: NETWORK SIMULATOR -->
+      <section class="relay-panel" id="panel-simulator" role="tabpanel" aria-labelledby="tab-simulator" hidden>
+        <div class="relay-panel-header">
+          <div>
+            <span class="relay-kicker">Interactive lab · Clearly labeled simulations</span>
+            <h1>Network Simulator</h1>
+          </div>
+          <span class="relay-badge relay-badge-sim" id="sim-active-badge">Normal connection</span>
+        </div>
+
+        <article class="relay-card">
+          <h3>Choose a network condition</h3>
+          <p class="relay-small relay-muted" style="margin:0 0 14px">Simulated presets alter how Relay’s demo transport behaves inside this tab only. They never modify your device’s actual network.</p>
+          <div class="relay-preset-grid" id="sim-preset-grid"></div>
+        </article>
+
+        <div class="relay-grid-2">
+          <article class="relay-card">
+            <span class="relay-kicker">End-to-end walkthrough</span>
+            <h3>Run a simulated submission</h3>
+            <p class="relay-small relay-muted">Test offline queueing, 503 backoff, timeout → <code>STATUS_UNKNOWN</code>, duplicate idempotency replay, or conflicting payload rejection (HTTP 409).</p>
+            <div class="relay-actions" style="margin-top:14px">
+              <button type="button" class="relay-btn relay-btn-primary" id="sim-send-demo">Send demo payload</button>
+              <button type="button" class="relay-btn" id="sim-replay-btn">Replay last key (200)</button>
+              <button type="button" class="relay-btn relay-btn-danger" id="sim-conflict-btn">Conflict payload (409)</button>
+            </div>
+            <p class="relay-item-note" id="sim-status-box" role="status" style="margin-top:14px">Select a preset above and click Send demo payload.</p>
+          </article>
+
+          <article class="relay-card">
+            <div class="relay-card-head">
+              <div><span class="relay-kicker">Chronological trace</span><h3>Simulator Log</h3></div>
+              <button type="button" class="relay-btn relay-btn-sm" id="sim-clear-log">Clear log</button>
+            </div>
+            <div class="relay-log-list" id="sim-log-list" aria-live="polite"></div>
+          </article>
+        </div>
+      </section>
+
+      <!-- PANEL: SETTINGS -->
+      <section class="relay-panel" id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
+        <div class="relay-panel-header">
+          <div>
+            <span class="relay-kicker">Preferences &amp; privacy controls</span>
+            <h1>Settings</h1>
+          </div>
+        </div>
+
+        <article class="relay-card">
+          <h3>Resilience &amp; retry tuning</h3>
+          <form id="settings-form" novalidate style="margin-top:14px">
+            <label class="relay-toggle-row" for="set-bad-network" style="margin-bottom:14px">
+              <div>
+                <strong>Enable Bad-Network Mode</strong>
+                <div class="relay-small relay-muted">Disables optional animations, increases probe interval, and saves drafts aggressively. Does not alter real internet speed.</div>
+              </div>
+              <input id="set-bad-network" type="checkbox">
+            </label>
+            <label class="relay-toggle-row" for="set-auto-flush" style="margin-bottom:16px">
+              <div>
+                <strong>Auto-flush safe queued submissions on reconnect</strong>
+                <div class="relay-small relay-muted">Resumes only operations marked safeToRetry when connectivity probes confirm recovery.</div>
+              </div>
+              <input id="set-auto-flush" type="checkbox" checked>
+            </label>
+            <div class="relay-field-row">
+              <div class="relay-field">
+                <label for="set-debounce">Auto-save debounce (ms)</label>
+                <input id="set-debounce" type="number" min="100" max="5000" step="50">
+              </div>
+              <div class="relay-field">
+                <label for="set-max-retries">Max retry attempts</label>
+                <input id="set-max-retries" type="number" min="1" max="12" step="1">
+              </div>
+              <div class="relay-field">
+                <label for="set-timeout">Request timeout (ms)</label>
+                <input id="set-timeout" type="number" min="1500" max="60000" step="500">
+              </div>
+              <div class="relay-field">
+                <label for="set-retention">Draft retention (days)</label>
+                <input id="set-retention" type="number" min="1" max="365" step="1">
+              </div>
+            </div>
+            <div class="relay-actions">
+              <button type="submit" class="relay-btn relay-btn-primary">Save settings</button>
+            </div>
+          </form>
+        </article>
+
+        <article class="relay-card">
+          <div class="relay-card-head">
+            <div><span class="relay-kicker">Storage &amp; data deletion</span><h3>Local Storage Overview</h3></div>
+            <span class="relay-badge" id="storage-kind-badge">IndexedDB</span>
+          </div>
+          <p class="relay-small relay-muted" id="storage-usage-text">Calculating local storage usage…</p>
+          <p class="relay-small relay-muted">Browser storage is local to this device and can be cleared by the browser or operating system. Local drafts are not claimed to be encrypted at rest.</p>
+          <div class="relay-actions" style="margin-top:14px">
+            <button type="button" class="relay-btn relay-btn-danger" id="delete-all-data-btn">Delete all local data</button>
+          </div>
+        </article>
+      </section>
+
+      <!-- PANEL: DEVELOPER SDK -->
+      <section class="relay-panel" id="panel-sdk" role="tabpanel" aria-labelledby="tab-sdk" hidden>
+        <div class="relay-panel-header">
+          <div>
+            <span class="relay-kicker">Reusable ES Module + TypeScript definitions</span>
+            <h1>Developer SDK</h1>
+          </div>
+          <div class="relay-actions">
+            <a class="relay-btn relay-btn-sm" href="./relay/relay-client.d.ts">Download .d.ts</a>
+            <a class="relay-btn relay-btn-sm" href="./relay/relay-client.js">View client source</a>
+          </div>
+        </div>
+
+        <article class="relay-card">
+          <h3>Quick start</h3>
+          <p class="relay-small relay-muted">No npm publish yet — vendor the modular files from <code>deploy/pages/relay/</code> directly into your app.</p>
+          <div class="relay-code-wrap" style="margin-top:12px">
+            <div class="relay-code-bar"><span>integration.js</span><button type="button" class="relay-btn relay-btn-sm" data-copy-target="sdk-code-1">Copy</button></div>
+            <pre><code id="sdk-code-1">import { CellarRelay } from './relay/relay-client.js';
+
+const relay = new CellarRelay({
+  applicationId: 'example-app',
+  endpoint: '/api/relay/submit',
+  statusEndpoint: '/api/relay/status',
+  healthEndpoint: '/api/relay/health',
+});
+
+await relay.init();
+relay.enableDraftRecovery('contact-form');
+relay.onNetworkChange((status) => {
+  console.log(status.status, status.latencyMs);
+});
+
+const result = await relay.submit({
+  formId: 'contact-form',
+  payload: { name: 'Ada', message: 'Hello!' },
+  safeToRetry: true,
+});</code></pre>
+          </div>
+        </article>
+
+        <article class="relay-card">
+          <h3>API Reference</h3>
+          <div class="relay-table-wrap">
+            <table class="relay-table">
+              <thead><tr><th>Method</th><th>Purpose</th></tr></thead>
+              <tbody>
+                <tr><td><code>init()</code></td><td>Opens IndexedDB, loads settings, prunes expired drafts, recovers interrupted sends, and starts network monitoring.</td></tr>
+                <tr><td><code>enableDraftRecovery(formId, opts)</code></td><td>Attaches debounced auto-save and auto-restore to eligible inputs/textareas while excluding passwords, OTPs, and payment fields.</td></tr>
+                <tr><td><code>onNetworkChange(cb)</code></td><td>Subscribes to <code>online</code>, <code>slow</code>, <code>unstable</code>, <code>reconnecting</code>, and <code>offline</code> updates.</td></tr>
+                <tr><td><code>submit({ formId, payload, safeToRetry })</code></td><td>Persists queue record with unique operation ID &amp; idempotency key before dispatch; handles offline queueing and retries.</td></tr>
+                <tr><td><code>retry(operationId)</code></td><td>Requests manual retry for failed or unknown-status submissions.</td></tr>
+                <tr><td><code>cancel(operationId)</code></td><td>Cancels a queued or waiting submission before delivery.</td></tr>
+                <tr><td><code>checkStatus(operationId)</code></td><td>Queries <code>GET /api/relay/status?key=...</code> to resolve <code>STATUS_UNKNOWN</code> records safely.</td></tr>
+                <tr><td><code>setBadNetworkMode(enabled)</code></td><td>Toggles animation suppression, aggressive draft saves, and reduced probe cadence.</td></tr>
+                <tr><td><code>clearAllData()</code></td><td>Wipes all drafts, queue records, receipts, and settings from local IndexedDB.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="relay-card">
+          <h3>Required backend idempotency contract</h3>
+          <p class="relay-small relay-muted">Guaranteed duplicate prevention requires server cooperation. Your endpoint must:</p>
+          <ul class="relay-small" style="padding-left:20px;display:grid;gap:6px">
+            <li>Accept an <code>Idempotency-Key</code> header (unique per logical submission).</li>
+            <li>Store key + canonical payload SHA-256 hash under a database UNIQUE constraint.</li>
+            <li>Return the original receipt (<code>200 OK</code>, <code>idempotentReplay: true</code>) when the same key &amp; payload arrive again.</li>
+            <li>Return <code>409 Conflict</code> when the same key arrives with a different payload.</li>
+            <li>Expose <code>GET /api/relay/status?key=&lt;key&gt;</code> so timed-out requests can be verified before retrying.</li>
+          </ul>
+        </article>
+      </section>
+    </div>
+  </main>
+
+  <!-- Confirmation Modal -->
+  <div class="relay-modal-backdrop" id="confirm-modal" hidden role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="relay-modal">
+      <h2 id="confirm-title">Confirm action</h2>
+      <p id="confirm-body">This cannot be undone.</p>
+      <div class="relay-actions">
+        <button type="button" class="relay-btn relay-btn-danger" id="confirm-ok">Delete permanently</button>
+        <button type="button" class="relay-btn" id="confirm-cancel">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="relay-toast" id="relay-toast" hidden role="status" aria-live="polite"></div>
+
+  <!-- STUDIO_FOOTER -->
+</body>
+</html>
