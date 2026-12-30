@@ -14,6 +14,7 @@
 
   const apply = (theme) => {
     root.setAttribute('data-relay-theme', theme);
+    root.style.colorScheme = theme;
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', theme === 'light' ? '#f4f7fa' : '#090d16');
     const btn = document.getElementById('relay-theme-toggle');
