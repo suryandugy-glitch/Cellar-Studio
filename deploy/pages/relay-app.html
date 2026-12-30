@@ -27,7 +27,7 @@
       <a class="r-brand" href="./relay.html" aria-label="Cellar Relay overview">
         <img src="./relay-icon.svg" width="30" height="30" alt="">
         <span>Cellar Relay</span>
-        <span class="r-brand-tag">v0.3</span>
+        <span class="r-brand-tag">v0.4</span>
       </a>
       <nav class="r-nav" id="relay-nav" aria-label="Primary navigation">
         <a href="./relay.html">Overview</a>
@@ -36,6 +36,7 @@
         <a href="https://cellar-csv.vercel.app/products.html">Cellar Studio</a>
       </nav>
       <div class="r-header-right">
+        <button type="button" class="r-theme-btn" id="open-cmd-btn" title="Open Command Palette (Ctrl+K)">⌘K</button>
         <button type="button" class="r-status-pill" id="app-net-pill" data-net-color="green" title="Click to probe network health now">
           <span class="r-dot" aria-hidden="true"></span>
           <span id="app-net-label">Connected</span>
@@ -60,7 +61,7 @@
         <strong style="display:block;margin-bottom:5px">Local-First Privacy</strong>
         <p class="r-small r-muted" style="margin:0 0 9px">Drafts stay in this browser’s IndexedDB. Passwords, OTPs, and payment fields are excluded by default.</p>
         <span class="relay-badge" id="sidebar-persistence-badge">Checking API…</span>
-        <p class="r-small r-muted" style="margin:9px 0 0;font-size:0.75rem">Shortcuts: <code>Ctrl+S</code> save · <code>Alt+1–7</code> tabs</p>
+        <p class="r-small r-muted" style="margin:9px 0 0;font-size:0.75rem">Shortcuts: <code>Ctrl+K</code> palette · <code>Ctrl+S</code> save · <code>Alt+1–7</code> tabs</p>
       </div>
     </aside>
 
@@ -91,9 +92,12 @@
             <p class="r-small r-muted" id="ov-net-detail">Browser events + controlled probes to <code>/api/relay/health</code>.</p>
             <div class="relay-item-meta" style="margin-top:10px">
               <span id="ov-latency">Latency: —</span>
+              <span id="ov-avg-latency">Avg: —</span>
+              <span id="ov-success-rate">Success: —</span>
               <span id="ov-checked">Last check: —</span>
               <span id="ov-browser-online">Browser flag: —</span>
             </div>
+            <div class="r-sparkline" id="ov-sparkline" role="img" aria-label="Recent network probe latency bars"></div>
           </article>
           <article class="relay-card relay-card-accent">
             <span class="relay-kicker">Resilience control</span>
@@ -117,7 +121,10 @@
               <div class="relay-field"><label for="df-name">Name</label><input id="df-name" name="name" type="text" placeholder="Maya Patel"></div>
               <div class="relay-field"><label for="df-email">Email</label><input id="df-email" name="email" type="email" placeholder="maya.patel@example.test"></div>
             </div>
-            <div class="relay-field"><label for="df-subject">Subject</label><input id="df-subject" name="subject" type="text" placeholder="Field survey report (demo)"></div>
+            <div class="relay-field-row">
+              <div class="relay-field"><label for="df-subject">Subject</label><input id="df-subject" name="subject" type="text" placeholder="Field survey report (demo)"></div>
+              <div class="relay-field"><label for="df-priority">Queue priority</label><select id="df-priority" name="priority"><option value="normal" selected>Normal</option><option value="high">High (flushes first)</option><option value="low">Low</option></select></div>
+            </div>
             <div class="relay-field"><label for="df-message">Message</label><textarea id="df-message" name="message" placeholder="Type here, simulate offline mode, submit, refresh, and recover."></textarea></div>
             <div class="relay-field-row">
               <div class="relay-field"><label for="df-password">Password <span class="relay-badge">Excluded</span></label><input id="df-password" name="password" type="password" autocomplete="current-password" placeholder="Never saved"></div>
@@ -148,16 +155,19 @@
           <div><span class="relay-kicker">IndexedDB local store</span><h1>Drafts</h1></div>
           <div class="relay-actions">
             <button type="button" class="relay-btn relay-btn-sm relay-btn-primary" id="new-draft-btn">New draft</button>
+            <button type="button" class="relay-btn relay-btn-sm" id="drafts-import-btn">Import JSON</button>
+            <input type="file" id="drafts-import-input" accept=".json,application/json" hidden>
             <button type="button" class="relay-btn relay-btn-sm" id="drafts-export-json">Export JSON</button>
             <button type="button" class="relay-btn relay-btn-sm" id="drafts-export-txt">Export TXT</button>
           </div>
         </div>
         <article class="relay-card" id="draft-editor-card" hidden>
-          <div class="relay-card-head"><div><span class="relay-kicker">Editor</span><h2 id="draft-editor-title">Edit draft</h2></div><button type="button" class="relay-btn relay-btn-sm" id="draft-editor-close">Close</button></div>
+          <div class="relay-card-head"><div><span class="relay-kicker">Editor</span><h2 id="draft-editor-title">Edit draft</h2><p class="r-small r-muted" id="de-metrics" style="margin:4px 0 0">0 words · 0 chars · &lt;1 min read</p></div><div class="relay-actions"><button type="button" class="relay-btn relay-btn-sm" id="de-preview-toggle">Preview</button><button type="button" class="relay-btn relay-btn-sm" id="draft-editor-close">Close</button></div></div>
           <form id="draft-editor-form" novalidate>
             <input type="hidden" id="de-id">
             <div class="relay-field"><label for="de-title">Title</label><input id="de-title" type="text" placeholder="Draft title"></div>
-            <div class="relay-field"><label for="de-content">Body</label><textarea id="de-content" rows="6" placeholder="Write freely…"></textarea></div>
+            <div class="relay-field" id="de-edit-wrap"><label for="de-content">Body (supports # headings, **bold**, *italic* preview)</label><textarea id="de-content" rows="6" placeholder="Write freely…"></textarea></div>
+            <div class="r-preview-box" id="de-preview-box" hidden style="margin-bottom:13px"></div>
             <div class="relay-actions">
               <button type="submit" class="relay-btn relay-btn-primary">Save draft</button>
               <button type="button" class="relay-btn" id="de-restore-to-demo">Restore to Demo Form</button>
@@ -173,6 +183,7 @@
           <div><span class="relay-kicker">Persistent state machine</span><h1>Submission Queue</h1></div>
           <div class="relay-actions">
             <button type="button" class="relay-btn relay-btn-sm relay-btn-primary" id="queue-flush-btn">Retry eligible items</button>
+            <button type="button" class="relay-btn relay-btn-sm" id="queue-clear-completed-btn">Clear completed</button>
             <button type="button" class="relay-btn relay-btn-sm" id="queue-refresh-btn">Refresh</button>
           </div>
         </div>
@@ -185,6 +196,7 @@
         <div class="relay-panel-header">
           <div><span class="relay-kicker">Unified view</span><h1>Recovery Center</h1></div>
           <div class="relay-actions">
+            <button type="button" class="relay-btn relay-btn-sm" id="rc-import-btn">Import backup JSON</button>
             <button type="button" class="relay-btn relay-btn-sm" id="rc-export-json">Export all JSON</button>
             <button type="button" class="relay-btn relay-btn-sm" id="rc-export-txt">Export all TXT</button>
           </div>
@@ -258,7 +270,10 @@
           <div class="relay-card-head"><div><span class="relay-kicker">Storage</span><h3>Local Storage Overview</h3></div><span class="relay-badge" id="storage-kind-badge">IndexedDB</span></div>
           <p class="r-small r-muted" id="storage-usage-text">Calculating usage…</p>
           <p class="r-small r-muted">Local browser storage can be cleared by the browser or OS and is not claimed to be encrypted at rest.</p>
-          <div class="relay-actions" style="margin-top:12px"><button type="button" class="relay-btn relay-btn-danger" id="delete-all-data-btn">Delete all local data</button></div>
+          <div class="relay-actions" style="margin-top:12px">
+            <button type="button" class="relay-btn" id="request-persist-btn">Request persistent storage</button>
+            <button type="button" class="relay-btn relay-btn-danger" id="delete-all-data-btn">Delete all local data</button>
+          </div>
         </article>
       </section>
 
@@ -314,9 +329,25 @@ const result = await relay.submit({
             </table>
           </div>
         </article>
+        <article class="relay-card">
+          <div class="relay-card-head"><div><span class="relay-kicker">Interactive tool</span><h3>Retry Backoff Schedule Calculator</h3></div></div>
+          <p class="r-small r-muted">Preview exact exponential backoff + jitter retry windows before deploying.</p>
+          <div class="relay-field-row" style="margin-top:10px">
+            <div class="relay-field"><label for="calc-base">Base delay (ms)</label><input id="calc-base" type="number" min="100" max="10000" step="100" value="1000"></div>
+            <div class="relay-field"><label for="calc-max">Max retries</label><input id="calc-max" type="number" min="1" max="10" step="1" value="5"></div>
+          </div>
+          <div class="relay-table-wrap"><table class="relay-table"><thead><tr><th>Attempt</th><th>Min delay (jitter)</th><th>Max delay (exp)</th><th>Cumulative max</th></tr></thead><tbody id="calc-tbody"></tbody></table></div>
+        </article>
       </section>
     </div>
   </main>
+
+  <div class="r-cmd-backdrop" id="cmd-palette" hidden role="dialog" aria-modal="true" aria-label="Command palette">
+    <div class="r-cmd-dialog">
+      <input type="text" class="r-cmd-input" id="cmd-input" placeholder="Type a command or jump to a section…" aria-label="Filter commands">
+      <div class="r-cmd-list" id="cmd-list"></div>
+    </div>
+  </div>
 
   <div class="relay-modal-backdrop" id="confirm-modal" hidden role="dialog" aria-modal="true" aria-labelledby="confirm-title">
     <div class="relay-modal">

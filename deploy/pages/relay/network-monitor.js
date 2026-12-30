@@ -72,6 +72,16 @@ export class NetworkMonitor {
   getSnapshot() {
     const effectiveState = this.simulatedState || this.state;
     const meta = NETWORK_LABELS[effectiveState] || NETWORK_LABELS[NETWORK_STATES.ONLINE];
+    const recent = this.history.slice(-20);
+    const okProbes = recent.filter(r => r.ok);
+    const latencies = okProbes.map(r => r.latencyMs).filter(n => typeof n === 'number' && n > 0);
+    const stats = {
+      sampleCount: recent.length,
+      successRate: recent.length ? Math.round((okProbes.length / recent.length) * 100) : null,
+      avgLatencyMs: latencies.length ? Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length) : null,
+      minLatencyMs: latencies.length ? Math.min(...latencies) : null,
+      maxLatencyMs: latencies.length ? Math.max(...latencies) : null,
+    };
     return {
       status: effectiveState,
       realStatus: this.state,
@@ -83,7 +93,8 @@ export class NetworkMonitor {
       persistence: this.lastPersistence,
       online: effectiveState !== NETWORK_STATES.OFFLINE,
       browserOnline: typeof globalThis.navigator?.onLine === 'boolean' ? globalThis.navigator.onLine : true,
-      history: this.history.slice(-12),
+      stats,
+      history: this.history.slice(-16),
     };
   }
 

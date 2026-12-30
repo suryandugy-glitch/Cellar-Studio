@@ -134,11 +134,13 @@ export class QueueManager {
     endpoint = null,
     method = 'POST',
     safeToRetry = true,
+    priority = 'normal',
     idempotencyKey = null,
     draftId = null,
     metadata = {},
     skipDuplicateGuard = false,
   }) {
+    const validPriority = ['high', 'normal', 'low'].includes(priority) ? priority : 'normal';
     const bundle = await this.idempotency.createKeyBundle(formId, payload, idempotencyKey);
 
     if (!skipDuplicateGuard && !idempotencyKey) {
@@ -164,6 +166,7 @@ export class QueueManager {
       endpoint: endpoint || this.endpoint,
       method,
       safeToRetry: Boolean(safeToRetry),
+      priority: validPriority,
       payload: structuredClone(payload ?? {}),
       metadata: structuredClone(metadata ?? {}),
       status: SUBMISSION_STATES.QUEUED,
@@ -190,13 +193,14 @@ export class QueueManager {
     payload = {},
     endpoint = null,
     safeToRetry = true,
+    priority = 'normal',
     idempotencyKey = null,
     draftId = null,
     metadata = {},
     skipDuplicateGuard = false,
   }) {
     const { record, duplicatePrevented } = await this.enqueue({
-      formId, payload, endpoint, safeToRetry, idempotencyKey, draftId, metadata, skipDuplicateGuard,
+      formId, payload, endpoint, safeToRetry, priority, idempotencyKey, draftId, metadata, skipDuplicateGuard,
     });
     if (duplicatePrevented) return { record, duplicatePrevented: true, delivered: record.status === SUBMISSION_STATES.DELIVERED };
 
@@ -427,12 +431,18 @@ export class QueueManager {
     const processed = [];
     try {
       const items = await this.getAll();
+      const priorityRank = { high: 0, normal: 1, low: 2 };
       const eligible = items
         .filter(item =>
           (item.status === SUBMISSION_STATES.QUEUED || item.status === SUBMISSION_STATES.RETRY_WAIT) &&
           (!onlySafe || item.safeToRetry)
         )
-        .sort((a, b) => Date.parse(a.createdAt || 0) - Date.parse(b.createdAt || 0));
+        .sort((a, b) => {
+          const pa = priorityRank[a.priority] ?? 1;
+          const pb = priorityRank[b.priority] ?? 1;
+          if (pa !== pb) return pa - pb;
+          return Date.parse(a.createdAt || 0) - Date.parse(b.createdAt || 0);
+        });
 
       for (const item of eligible) {
         const res = await this.processOne(item.id);
@@ -512,6 +522,19 @@ export class QueueManager {
     this._clearRetryTimer(id);
     await this.storage.delete(STORES.queue, id);
     this._emit({ type: 'deleted', id });
+  }
+
+  async clearCompleted() {
+    const items = await this.getAll();
+    let removed = 0;
+    for (const item of items) {
+      if (item.status === SUBMISSION_STATES.DELIVERED || item.status === SUBMISSION_STATES.CANCELLED) {
+        await this.storage.delete(STORES.queue, item.id);
+        removed++;
+      }
+    }
+    if (removed > 0) this._emit({ type: 'cleared-completed', removed });
+    return removed;
   }
 
   async getStats() {

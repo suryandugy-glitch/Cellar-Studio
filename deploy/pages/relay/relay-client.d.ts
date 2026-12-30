@@ -125,6 +125,7 @@ export interface SubmitOptions {
   payload: Record<string, unknown>;
   endpoint?: string;
   safeToRetry?: boolean;
+  priority?: 'high' | 'normal' | 'low';
   idempotencyKey?: string;
   draftId?: string;
   metadata?: Record<string, unknown>;
@@ -176,6 +177,9 @@ export declare class CellarRelay {
   exportReceipt(operationId: string): Promise<string | null>;
   clearAllData(): Promise<void>;
   getStorageUsage(): Promise<{ usage: number; quota: number | null; persistent: boolean; kind: string }>;
+  requestPersistentStorage(): Promise<boolean>;
+  importBackupJSON(rawJson: string | Record<string, unknown>, options?: { overwrite?: boolean }): Promise<{ imported: number; skipped: number }>;
+  clearCompletedQueue(): Promise<number>;
   destroy(): void;
 }
 

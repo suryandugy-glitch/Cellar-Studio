@@ -125,4 +125,55 @@ export class RecoveryManager {
     }
     return lines.join('\n').trim() + '\n';
   }
+
+  /**
+   * Safely import drafts from a Cellar Relay JSON backup file.
+   * Only imports validated draft objects; never executes untrusted code
+   * and skips existing identical IDs unless overwrite=true.
+   */
+  async importDraftsFromJSON(rawJson, { overwrite = false } = {}) {
+    let parsed;
+    try {
+      parsed = typeof rawJson === 'string' ? JSON.parse(rawJson) : rawJson;
+    } catch {
+      throw new Error('Backup file is not valid JSON.');
+    }
+    const list = Array.isArray(parsed?.drafts)
+      ? parsed.drafts
+      : Array.isArray(parsed) ? parsed : null;
+    if (!list) {
+      throw new Error('Backup JSON must contain a "drafts" array.');
+    }
+    let imported = 0;
+    let skipped = 0;
+    for (const entry of list.slice(0, 200)) {
+      if (!entry || typeof entry !== 'object' || typeof entry.fields !== 'object' || Array.isArray(entry.fields)) {
+        skipped++;
+        continue;
+      }
+      const id = typeof entry.id === 'string' && entry.id.trim() ? entry.id.trim().slice(0, 120) : null;
+      if (id && !overwrite) {
+        const existing = await this.draftManager.getDraft(id);
+        if (existing) {
+          skipped++;
+          continue;
+        }
+      }
+      const cleanFields = {};
+      for (const [k, v] of Object.entries(entry.fields)) {
+        if (typeof k === 'string' && typeof v === 'string') {
+          cleanFields[k.slice(0, 80)] = v.slice(0, 100000);
+        }
+      }
+      await this.draftManager.saveDraft({
+        formId: typeof entry.formId === 'string' ? entry.formId.slice(0, 80) : 'imported',
+        draftId: id || undefined,
+        title: typeof entry.title === 'string' ? entry.title.slice(0, 120) : 'Imported draft',
+        fields: cleanFields,
+        explicit: true,
+      });
+      imported++;
+    }
+    return { imported, skipped };
+  }
 }

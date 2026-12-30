@@ -170,9 +170,9 @@ export class CellarRelay {
     return this.drafts.onChange(callback);
   }
 
-  async submit({ formId = 'default', payload = {}, endpoint = null, safeToRetry = true, idempotencyKey = null, draftId = null, metadata = {}, skipDuplicateGuard = false }) {
+  async submit({ formId = 'default', payload = {}, endpoint = null, safeToRetry = true, priority = 'normal', idempotencyKey = null, draftId = null, metadata = {}, skipDuplicateGuard = false }) {
     await this.init();
-    return this.queue.submit({ formId, payload, endpoint, safeToRetry, idempotencyKey, draftId, metadata, skipDuplicateGuard });
+    return this.queue.submit({ formId, payload, endpoint, safeToRetry, priority, idempotencyKey, draftId, metadata, skipDuplicateGuard });
   }
 
   async flushQueue() {
@@ -234,6 +234,27 @@ export class CellarRelay {
   async getStorageUsage() {
     await this.init();
     return this.storage.estimateUsage();
+  }
+
+  async requestPersistentStorage() {
+    if (typeof globalThis.navigator?.storage?.persist === 'function') {
+      try {
+        return await globalThis.navigator.storage.persist();
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  async importBackupJSON(rawJson, options = {}) {
+    await this.init();
+    return this.recovery.importDraftsFromJSON(rawJson, options);
+  }
+
+  async clearCompletedQueue() {
+    await this.init();
+    return this.queue.clearCompleted();
   }
 
   destroy() {

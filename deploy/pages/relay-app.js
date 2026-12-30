@@ -1,4 +1,4 @@
-import { CellarRelay, SIMULATION_PRESETS, STATE_META, SUBMISSION_STATES } from './relay/relay-client.js';
+import { CellarRelay, SIMULATION_PRESETS, STATE_META, SUBMISSION_STATES, calculateBackoffMs } from './relay/relay-client.js';
 
 const relay = new CellarRelay({
   applicationId: 'cellar-relay-web',
@@ -186,8 +186,26 @@ function renderNetworkUI(snapshot) {
   el('ov-net-heading').textContent = snapshot.label;
   el('ov-net-sim-badge').hidden = !snapshot.simulated;
   el('ov-latency').textContent = `Latency: ${snapshot.latencyMs ? `${snapshot.latencyMs}ms` : '—'}`;
+  el('ov-avg-latency').textContent = `Avg: ${snapshot.stats?.avgLatencyMs ? `${snapshot.stats.avgLatencyMs}ms` : '—'}`;
+  el('ov-success-rate').textContent = `Success: ${snapshot.stats?.successRate !== null && snapshot.stats?.successRate !== undefined ? `${snapshot.stats.successRate}%` : '—'}`;
   el('ov-checked').textContent = `Last check: ${snapshot.lastCheckedAt ? formatClock(snapshot.lastCheckedAt) : '—'}`;
   el('ov-browser-online').textContent = `Browser flag: ${snapshot.browserOnline ? 'online' : 'offline'}`;
+
+  const spark = el('ov-sparkline');
+  if (spark) {
+    const samples = snapshot.history || [];
+    if (!samples.length) {
+      spark.innerHTML = '<span class="r-small r-muted" style="margin:auto">Waiting for probes…</span>';
+    } else {
+      const maxMs = Math.max(200, ...samples.map(s => s.latencyMs || 0));
+      spark.innerHTML = samples.map(s => {
+        if (!s.ok) return `<span class="r-spark-bar" data-tone="fail" title="Failed probe (${formatClock(s.at)})"></span>`;
+        const pct = Math.max(12, Math.round(((s.latencyMs || 1) / maxMs) * 100));
+        const tone = (s.latencyMs || 0) >= 900 ? 'slow' : 'ok';
+        return `<span class="r-spark-bar" data-tone="${tone}" style="height:${pct}%" title="${s.latencyMs}ms (${formatClock(s.at)})"></span>`;
+      }).join('');
+    }
+  }
 
   const persistenceBadge = el('sidebar-persistence-badge');
   if (snapshot.persistence === 'supabase-postgres') {
@@ -282,6 +300,31 @@ async function renderDrafts() {
   });
 }
 
+function updateDraftMetrics() {
+  const text = el('de-content')?.value || '';
+  const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+  const mins = Math.max(1, Math.ceil(words / 200));
+  const readLabel = words === 0 ? '<1 min read' : `${mins} min read`;
+  const metrics = el('de-metrics');
+  if (metrics) metrics.textContent = `${words} word${words === 1 ? '' : 's'} · ${text.length} chars · ${readLabel}`;
+}
+
+function renderSafeMarkdown(raw) {
+  const lines = escapeText(raw || '').split('\n');
+  return lines.map(line => {
+    const trimmed = line.trim();
+    if (!trimmed) return '';
+    let formatted = trimmed
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*([^*]+)\*/g, '<em>$1</em>')
+      .replace(/`([^`]+)`/g, '<code>$1</code>');
+    if (trimmed.startsWith('### ')) return `<h3>${formatted.slice(4)}</h3>`;
+    if (trimmed.startsWith('## ')) return `<h2>${formatted.slice(3)}</h2>`;
+    if (trimmed.startsWith('# ')) return `<h1>${formatted.slice(2)}</h1>`;
+    return `<p>${formatted}</p>`;
+  }).join('');
+}
+
 async function openDraftEditor(draftId) {
   const draft = await relay.drafts.getDraft(draftId);
   if (!draft) return;
@@ -289,6 +332,10 @@ async function openDraftEditor(draftId) {
   el('de-title').value = draft.title || '';
   el('de-content').value = draft.fields?.message || draft.fields?.body || Object.values(draft.fields || {}).join('\n');
   el('draft-editor-title').textContent = `Edit: ${draft.title}`;
+  el('de-edit-wrap').hidden = false;
+  el('de-preview-box').hidden = true;
+  el('de-preview-toggle').textContent = 'Preview';
+  updateDraftMetrics();
   el('draft-editor-card').hidden = false;
   el('de-content').focus();
 }
@@ -340,6 +387,7 @@ function renderSubmissionItem(item) {
       <div class="relay-item-meta">
         <span>Op: ${escapeText(item.operationId)}</span>
         <span>Key: ${escapeText(item.idempotencyKey)}</span>
+        <span>Priority: ${escapeText(item.priority || 'normal')}</span>
         <span>Retries: ${item.retryCount} / ${item.maxRetries}</span>
         <span>${item.safeToRetry ? 'Safe auto-retry' : 'Manual retry only'}</span>
         <span>Updated: ${escapeText(formatTime(item.updatedAt))}</span>
@@ -351,9 +399,19 @@ function renderSubmissionItem(item) {
         ${canRetry ? `<button type="button" class="relay-btn relay-btn-sm relay-btn-primary" data-sub-retry="${escapeText(item.id)}">Retry</button>` : ''}
         ${canVerify ? `<button type="button" class="relay-btn relay-btn-sm" data-sub-verify="${escapeText(item.id)}">Verify status</button>` : ''}
         ${item.receipt ? `<button type="button" class="relay-btn relay-btn-sm" data-sub-receipt="${escapeText(item.id)}">Download receipt</button>` : ''}
+        <button type="button" class="relay-btn relay-btn-sm" data-sub-copykey="${escapeText(item.idempotencyKey)}">Copy key</button>
+        <button type="button" class="relay-btn relay-btn-sm" data-sub-curl="${escapeText(item.id)}">Copy cURL</button>
         ${canCancel ? `<button type="button" class="relay-btn relay-btn-sm" data-sub-cancel="${escapeText(item.id)}">Cancel</button>` : ''}
         <button type="button" class="relay-btn relay-btn-sm relay-btn-danger" data-sub-delete="${escapeText(item.id)}">Delete</button>
       </div>
+      ${Array.isArray(item.transitions) && item.transitions.length ? `
+        <details class="r-audit">
+          <summary>State audit timeline (${item.transitions.length} events)</summary>
+          <ul class="r-audit-list">
+            ${item.transitions.map(t => `<li><span>${escapeText(formatClock(t.at))}</span><strong>${escapeText(t.from)} → ${escapeText(t.to)}</strong><span>${escapeText(t.reason || '')}</span></li>`).join('')}
+          </ul>
+        </details>
+      ` : ''}
     </article>
   `;
 }
@@ -380,6 +438,30 @@ function wireSubmissionActions(container) {
       if (json) {
         downloadFile(`relay-receipt-${btn.dataset.subReceipt}.json`, json, 'application/json');
         showToast('Receipt JSON downloaded.');
+      }
+    });
+  });
+  container.querySelectorAll('[data-sub-copykey]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(btn.dataset.subCopykey);
+        showToast('Idempotency key copied.');
+      } catch {
+        showToast('Could not access clipboard.');
+      }
+    });
+  });
+  container.querySelectorAll('[data-sub-curl]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const item = await relay.queue.get(btn.dataset.subCurl);
+      if (!item) return;
+      const body = JSON.stringify({ operationId: item.operationId, applicationId: item.applicationId, formId: item.formId, payload: item.payload });
+      const cmd = `curl -X POST "${window.location.origin}${item.endpoint}" -H "Content-Type: application/json" -H "Idempotency-Key: ${item.idempotencyKey}" -d '${body.replace(/'/g, "'\\''")}'`;
+      try {
+        await navigator.clipboard.writeText(cmd);
+        showToast('Replay cURL command copied.');
+      } catch {
+        showToast('Could not access clipboard.');
       }
     });
   });
@@ -568,7 +650,8 @@ async function init() {
       return;
     }
     const safeToRetry = el('df-safe-retry').checked;
-    const result = await relay.submit({ formId: 'demo-form', payload, safeToRetry });
+    const priority = el('df-priority')?.value || 'normal';
+    const result = await relay.submit({ formId: 'demo-form', payload, safeToRetry, priority });
     lastSimBundle = { key: result.record.idempotencyKey, payload };
     await refreshAll();
     if (result.duplicatePrevented) {
@@ -630,7 +713,116 @@ async function init() {
     await refreshAll();
     showToast(flushed.length ? `Processed ${flushed.length} item(s).` : 'No eligible safe items in queue.');
   });
+  el('queue-clear-completed-btn')?.addEventListener('click', () => {
+    openConfirm(
+      'Clear delivered & cancelled records?',
+      'Removes only completed or cancelled queue history. Active queued items and all saved drafts remain untouched.',
+      'Clear completed',
+      async () => {
+        const removed = await relay.clearCompletedQueue();
+        await refreshAll();
+        showToast(removed ? `Removed ${removed} completed record(s).` : 'No completed records to clear.');
+      }
+    );
+  });
   el('queue-refresh-btn').addEventListener('click', refreshAll);
+
+  // Draft editor live metrics, preview toggle, and backup import
+  el('de-content')?.addEventListener('input', updateDraftMetrics);
+  el('de-preview-toggle')?.addEventListener('click', () => {
+    const previewing = el('de-preview-box').hidden;
+    el('de-preview-box').hidden = !previewing;
+    el('de-edit-wrap').hidden = previewing;
+    el('de-preview-toggle').textContent = previewing ? 'Edit' : 'Preview';
+    if (previewing) el('de-preview-box').innerHTML = renderSafeMarkdown(el('de-content').value);
+  });
+  const triggerImport = () => el('drafts-import-input')?.click();
+  el('drafts-import-btn')?.addEventListener('click', triggerImport);
+  el('rc-import-btn')?.addEventListener('click', triggerImport);
+  el('drafts-import-input')?.addEventListener('change', async event => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const res = await relay.importBackupJSON(text);
+      await refreshAll();
+      showToast(`Imported ${res.imported} draft(s), skipped ${res.skipped}.`);
+    } catch (error) {
+      showToast(`Import failed: ${error.message}`);
+    }
+  });
+
+  // Persistent storage request
+  el('request-persist-btn')?.addEventListener('click', async () => {
+    const granted = await relay.requestPersistentStorage();
+    await renderStorageInfo();
+    showToast(granted ? 'Persistent storage granted by browser.' : 'Browser declined or does not support persistence requests.');
+  });
+
+  // Retry Backoff Schedule Calculator
+  function renderBackoffCalc() {
+    const tbody = el('calc-tbody');
+    if (!tbody) return;
+    const baseDelayMs = Math.max(100, Number(el('calc-base')?.value) || 1000);
+    const maxRetries = Math.max(1, Math.min(10, Number(el('calc-max')?.value) || 5));
+    let cumulative = 0;
+    const rows = [];
+    for (let i = 0; i < maxRetries; i++) {
+      const minMs = calculateBackoffMs(i, { baseDelayMs, maxDelayMs: 30000, jitter: true }, null, () => 0);
+      const maxMs = calculateBackoffMs(i, { baseDelayMs, maxDelayMs: 30000, jitter: false });
+      cumulative += maxMs;
+      rows.push(`<tr><td>#${i + 1}</td><td>${(minMs / 1000).toFixed(2)}s</td><td>${(maxMs / 1000).toFixed(2)}s</td><td>${(cumulative / 1000).toFixed(1)}s</td></tr>`);
+    }
+    tbody.innerHTML = rows.join('');
+  }
+  el('calc-base')?.addEventListener('input', renderBackoffCalc);
+  el('calc-max')?.addEventListener('input', renderBackoffCalc);
+  renderBackoffCalc();
+
+  // Command Palette (Ctrl/Cmd + K)
+  const COMMANDS = [
+    { label: 'Go to Overview', hint: 'Alt+1', run: () => activateTab('overview') },
+    { label: 'Go to Drafts', hint: 'Alt+2', run: () => activateTab('drafts') },
+    { label: 'Go to Submission Queue', hint: 'Alt+3', run: () => activateTab('queue') },
+    { label: 'Go to Recovery Center', hint: 'Alt+4', run: () => activateTab('recovery') },
+    { label: 'Go to Network Simulator', hint: 'Alt+5', run: () => activateTab('simulator') },
+    { label: 'Go to Settings', hint: 'Alt+6', run: () => activateTab('settings') },
+    { label: 'Go to Developer SDK', hint: 'Alt+7', run: () => activateTab('sdk') },
+    { label: 'Probe network health now', hint: 'Action', run: () => relay.network.probe('command-palette').then(() => showToast('Network probe completed.')) },
+    { label: 'Flush safe queue', hint: 'Action', run: () => relay.flushQueue().then(r => { refreshAll(); showToast(`Processed ${r.length} eligible item(s).`); }) },
+    { label: 'Toggle Bad-Network Mode', hint: 'Toggle', run: () => toggleBadNet(!relay.settings.badNetworkMode) },
+    { label: 'Toggle Dark / Light theme', hint: 'Theme', run: () => el('relay-theme-toggle')?.click() },
+    { label: 'Create new standalone draft', hint: 'Draft', run: () => el('new-draft-btn')?.click() },
+    { label: 'Export recovery backup (JSON)', hint: 'Export', run: exportJson },
+    { label: 'Import recovery backup (JSON)', hint: 'Import', run: triggerImport },
+  ];
+
+  function renderCmdList(query = '') {
+    const list = el('cmd-list');
+    if (!list) return;
+    const term = query.trim().toLowerCase();
+    const filtered = term ? COMMANDS.filter(c => c.label.toLowerCase().includes(term)) : COMMANDS;
+    list.innerHTML = filtered.length
+      ? filtered.map((c, idx) => `<button type="button" class="r-cmd-item" data-cmd-idx="${COMMANDS.indexOf(c)}"><strong>${escapeText(c.label)}</strong><span>${escapeText(c.hint)}</span></button>`).join('')
+      : '<div class="r-small r-muted" style="padding:12px">No matching commands.</div>';
+    list.querySelectorAll('[data-cmd-idx]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        closeCmd();
+        COMMANDS[Number(btn.dataset.cmdIdx)].run();
+      });
+    });
+  }
+  function openCmd() {
+    el('cmd-palette').hidden = false;
+    el('cmd-input').value = '';
+    renderCmdList('');
+    el('cmd-input').focus();
+  }
+  function closeCmd() { el('cmd-palette').hidden = true; }
+  el('open-cmd-btn')?.addEventListener('click', openCmd);
+  el('cmd-input')?.addEventListener('input', e => renderCmdList(e.target.value));
+  el('cmd-palette')?.addEventListener('click', e => { if (e.target === el('cmd-palette')) closeCmd(); });
 
   // Recovery Center search & filter
   el('rc-search').addEventListener('input', e => {
@@ -739,10 +931,15 @@ async function init() {
     });
   });
 
-  // Keyboard shortcuts: Ctrl/Cmd+S saves active demo draft, Alt+1..7 switches tabs, Esc closes modal
+  // Keyboard shortcuts: Ctrl/Cmd+K command palette, Ctrl/Cmd+S save draft, Alt+1..7 tabs, Esc close modals
   window.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !el('confirm-modal').hidden) {
-      closeConfirm();
+    if (event.key === 'Escape') {
+      if (!el('cmd-palette')?.hidden) { closeCmd(); return; }
+      if (!el('confirm-modal').hidden) { closeConfirm(); return; }
+    }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+      event.preventDefault();
+      if (el('cmd-palette')?.hidden) openCmd(); else closeCmd();
       return;
     }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
