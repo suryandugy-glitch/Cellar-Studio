@@ -28,6 +28,23 @@ def main():
     unexpected = [path for path in modified if path not in ALLOWED]
     if unexpected:
         sys.exit(f'Agent attempted changes outside the allowed pages: {unexpected}')
+    # Reject deleted files and large rewrites before inspecting individual lines.
+    # A proposal should never silently replace an entire public page.
+    for path in modified:
+        from pathlib import Path
+        if not Path(path).is_file():
+            sys.exit(f'Agent attempted to delete a file: {path}')
+    if modified:
+        stats = subprocess.check_output(
+            ['git', 'diff', '--numstat', '--', *modified], text=True
+        )
+        for line in stats.splitlines():
+            added, deleted, path = line.split('\t', 2)
+            if added == '-' or deleted == '-':
+                sys.exit(f'Agent attempted a binary change: {path}')
+            if int(deleted) > 40 or int(added) + int(deleted) > 100:
+                sys.exit(f'Agent proposal exceeds small-edit budget: {path}')
+
     html = [path for path in modified if path.endswith('.html')]
     diff = subprocess.check_output(['git', 'diff', '--unified=0', '--', *html], text=True) if html else ''
     for line in diff.splitlines():
