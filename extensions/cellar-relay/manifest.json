@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "Cellar Relay (Opt-in Draft Recovery Prototype)",
+  "version": "0.1.0",
+  "description": "Local-only draft recovery for explicitly enabled websites. No background tracking, no passwords, no automatic submission.",
+  "permissions": ["storage", "activeTab", "scripting"],
+  "action": {
+    "default_title": "Cellar Relay",
+    "default_popup": "popup.html"
+  },
+  "icons": {
+    "128": "icon.svg"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  }
+}

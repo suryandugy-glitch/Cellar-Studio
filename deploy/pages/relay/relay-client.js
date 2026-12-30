@@ -1,0 +1,228 @@
+/**
+ * Cellar Relay — Public Developer SDK
+ *
+ * Minimal, local-first JavaScript/TypeScript SDK for draft recovery,
+ * network health monitoring, offline submission queuing, and safe
+ * idempotent retries.
+ *
+ * Example:
+ *   const relay = new CellarRelay({
+ *     applicationId: 'example-app',
+ *     endpoint: '/api/relay/submit',
+ *   });
+ *   relay.enableDraftRecovery('contact-form');
+ *   relay.onNetworkChange((status) => console.log(status));
+ *   await relay.submit({ formId: 'contact-form', payload: formData });
+ */
+
+import { createDefaultStorage, STORES } from './indexeddb-adapter.js';
+import { DraftManager } from './draft-manager.js';
+import { NetworkMonitor } from './network-monitor.js';
+import { QueueManager } from './queue-manager.js';
+import { RecoveryManager } from './recovery-manager.js';
+import { NetworkSimulator } from './network-simulator.js';
+import { RetryEngine } from './retry-engine.js';
+
+export { SUBMISSION_STATES, STATE_META, canTransition } from './relay-state-machine.js';
+export { NETWORK_STATES, NETWORK_LABELS } from './network-monitor.js';
+export { SIMULATION_PRESETS } from './network-simulator.js';
+export { classifyField, isEligibleField, sanitizePayloadForLog } from './sensitive-fields.js';
+export { hashPayload, canonicalize, generateId, isValidIdempotencyKey } from './idempotency-manager.js';
+export { calculateBackoffMs, parseRetryAfterMs, classifyOutcome } from './retry-engine.js';
+export { IndexedDBAdapter, MemoryStorageAdapter, RelayStorageError } from './indexeddb-adapter.js';
+
+const SETTINGS_RECORD_ID = 'relay-settings';
+
+export const DEFAULT_SETTINGS = Object.freeze({
+  badNetworkMode: false,
+  debounceMs: 350,
+  maxRetries: 5,
+  timeoutMs: 10000,
+  retentionDays: 30,
+  probeIntervalMs: 30000,
+  autoFlushOnReconnect: true,
+});
+
+export class CellarRelay {
+  constructor(config = {}) {
+    this.applicationId = String(config.applicationId || 'default-app');
+    this.endpoint = config.endpoint || '/api/relay/submit';
+    this.statusEndpoint = config.statusEndpoint || '/api/relay/status';
+    this.healthEndpoint = config.healthEndpoint || '/api/relay/health';
+    this.storage = config.storage || createDefaultStorage();
+    this.settings = { ...DEFAULT_SETTINGS, ...(config.settings || {}) };
+
+    this.retryEngine = new RetryEngine({
+      maxRetries: this.settings.maxRetries,
+      timeoutMs: this.settings.timeoutMs,
+    });
+    this.drafts = new DraftManager(this.storage, {
+      debounceMs: this.settings.debounceMs,
+      retentionDays: this.settings.retentionDays,
+    });
+    this.network = new NetworkMonitor({
+      probeUrl: this.healthEndpoint,
+      probeIntervalMs: this.settings.probeIntervalMs,
+      enableBackgroundProbes: config.enableBackgroundProbes !== false,
+      fetchImpl: config.fetchImpl,
+    });
+    this.queue = new QueueManager(this.storage, {
+      applicationId: this.applicationId,
+      endpoint: this.endpoint,
+      statusEndpoint: this.statusEndpoint,
+      fetchImpl: config.fetchImpl,
+      retryEngine: this.retryEngine,
+      networkMonitor: this.network,
+    });
+    this.recovery = new RecoveryManager(this.drafts, this.queue);
+    this.simulator = new NetworkSimulator({ networkMonitor: this.network });
+    this._readyPromise = null;
+    this._unsubReconnect = null;
+  }
+
+  async init() {
+    if (this._readyPromise) return this._readyPromise;
+    this._readyPromise = (async () => {
+      await this.storage.open();
+      const saved = await this.storage.get(STORES.settings, SETTINGS_RECORD_ID).catch(() => null);
+      if (saved?.values) {
+        this.settings = { ...DEFAULT_SETTINGS, ...saved.values };
+        this._applySettings();
+      }
+      await this.drafts.pruneExpired().catch(() => {});
+      await this.queue.recoverInterrupted().catch(() => {});
+
+      this._unsubReconnect = this.network.onChange(snapshot => {
+        if (snapshot.reason === 'recovered' && this.settings.autoFlushOnReconnect && !snapshot.simulated) {
+          this.queue.flushQueue({ onlySafe: true }).catch(() => {});
+        }
+      });
+      this.network.start({ immediateProbe: true });
+      return this;
+    })();
+    return this._readyPromise;
+  }
+
+  _applySettings() {
+    this.drafts.setBadNetworkMode(this.settings.badNetworkMode);
+    this.drafts.updateOptions({
+      debounceMs: this.settings.debounceMs,
+      retentionDays: this.settings.retentionDays,
+    });
+    this.network.setBadNetworkMode(this.settings.badNetworkMode);
+    this.network.options.probeIntervalMs = this.settings.probeIntervalMs;
+    this.retryEngine.updateConfig({
+      maxRetries: this.settings.maxRetries,
+      timeoutMs: this.settings.timeoutMs,
+    });
+    if (typeof globalThis.document?.documentElement?.setAttribute === 'function') {
+      if (this.settings.badNetworkMode) {
+        globalThis.document.documentElement.setAttribute('data-relay-bad-network', 'true');
+      } else {
+        globalThis.document.documentElement.removeAttribute('data-relay-bad-network');
+      }
+    }
+  }
+
+  async updateSettings(partial = {}) {
+    await this.init();
+    this.settings = { ...this.settings, ...partial };
+    this._applySettings();
+    await this.storage.put(STORES.settings, {
+      id: SETTINGS_RECORD_ID,
+      values: this.settings,
+      updatedAt: new Date().toISOString(),
+    });
+    return { ...this.settings };
+  }
+
+  async setBadNetworkMode(enabled) {
+    return this.updateSettings({ badNetworkMode: Boolean(enabled) });
+  }
+
+  enableDraftRecovery(formIdOrElement, options = {}) {
+    let formId;
+    let element;
+    if (typeof formIdOrElement === 'string') {
+      formId = formIdOrElement;
+      element = typeof globalThis.document?.getElementById === 'function'
+        ? globalThis.document.getElementById(formIdOrElement)
+        : null;
+    } else {
+      element = formIdOrElement;
+      formId = options.formId || element?.id || element?.getAttribute?.('name') || 'default';
+    }
+    if (!element) {
+      throw new Error(`CellarRelay: form element "${formId}" not found.`);
+    }
+    return this.drafts.attachForm(formId, element, options);
+  }
+
+  onNetworkChange(callback) {
+    return this.network.onChange(callback);
+  }
+
+  onQueueChange(callback) {
+    return this.queue.onChange(callback);
+  }
+
+  onDraftChange(callback) {
+    return this.drafts.onChange(callback);
+  }
+
+  async submit({ formId = 'default', payload = {}, endpoint = null, safeToRetry = true, idempotencyKey = null, draftId = null, metadata = {}, skipDuplicateGuard = false }) {
+    await this.init();
+    return this.queue.submit({ formId, payload, endpoint, safeToRetry, idempotencyKey, draftId, metadata, skipDuplicateGuard });
+  }
+
+  async flushQueue() {
+    await this.init();
+    return this.queue.flushQueue({ onlySafe: true });
+  }
+
+  async retry(operationId) {
+    await this.init();
+    return this.queue.manualRetry(operationId);
+  }
+
+  async cancel(operationId) {
+    await this.init();
+    return this.queue.cancel(operationId);
+  }
+
+  async checkStatus(operationId) {
+    await this.init();
+    return this.queue.verifyStatus(operationId);
+  }
+
+  async getDrafts(formId = null) {
+    await this.init();
+    return this.drafts.getDrafts(formId);
+  }
+
+  async deleteDraft(draftId) {
+    await this.init();
+    return this.drafts.deleteDraft(draftId);
+  }
+
+  async clearAllData() {
+    await this.init();
+    await this.storage.clearAll();
+    this.settings = { ...DEFAULT_SETTINGS };
+    this._applySettings();
+  }
+
+  async getStorageUsage() {
+    await this.init();
+    return this.storage.estimateUsage();
+  }
+
+  destroy() {
+    if (this._unsubReconnect) this._unsubReconnect();
+    this.network.stop();
+    this.drafts.destroy();
+    this.queue.destroy();
+  }
+}
+
+export default CellarRelay;

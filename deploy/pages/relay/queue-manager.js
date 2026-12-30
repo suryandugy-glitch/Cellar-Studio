@@ -1,0 +1,554 @@
+/**
+ * Cellar Relay — Persistent Offline Submission Queue & Cross-Tab Coordinator
+ *
+ * Guarantees:
+ * - State is persisted to IndexedDB BEFORE any request leaves the browser.
+ * - Cross-tab locking (Web Locks API + localStorage lease fallback) prevents
+ *   multiple tabs from dispatching the same queued operation concurrently.
+ * - Interrupted SENDING records from a crash/refresh are recovered to
+ *   STATUS_UNKNOWN (never blindly replayed without verification or safe key).
+ * - Only destinations marked safeToRetry=true are retried automatically.
+ */
+
+import { STORES } from './indexeddb-adapter.js';
+import { SUBMISSION_STATES, ACTIVE_STATES, transitionSubmission, canTransition } from './relay-state-machine.js';
+import { IdempotencyManager } from './idempotency-manager.js';
+import { RetryEngine } from './retry-engine.js';
+
+const LEASE_KEY = 'cellar-relay-queue-lock';
+const LEASE_TTL_MS = 15000;
+
+export class QueueManager {
+  constructor(storage, options = {}) {
+    this.storage = storage;
+    this.endpoint = options.endpoint || '/api/relay/submit';
+    this.statusEndpoint = options.statusEndpoint || '/api/relay/status';
+    this.applicationId = options.applicationId || 'cellar-relay-web';
+    this.fetchImpl = options.fetchImpl || (typeof globalThis.fetch === 'function' ? globalThis.fetch.bind(globalThis) : null);
+    this.idempotency = options.idempotency || new IdempotencyManager();
+    this.retryEngine = options.retryEngine || new RetryEngine(options.retryConfig);
+    this.networkMonitor = options.networkMonitor || null;
+    this.transportInterceptor = options.transportInterceptor || null;
+    this.listeners = new Set();
+    this.processing = false;
+    this.retryTimers = new Map();
+    this.tabId = `tab_${Math.random().toString(36).slice(2, 10)}`;
+    this.channel = typeof globalThis.BroadcastChannel === 'function'
+      ? new globalThis.BroadcastChannel('cellar-relay-sync')
+      : null;
+
+    if (this.channel) {
+      this.channel.unref?.();
+      this.channel.onmessage = event => {
+        if (event.data?.type === 'queue-updated') {
+          this._emit({ type: 'remote-sync', source: event.data.source });
+        }
+      };
+    }
+  }
+
+  onChange(listener) {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  _emit(event) {
+    for (const listener of this.listeners) {
+      try { listener(event); } catch { /* ignore */ }
+    }
+    if (event.broadcast !== false && this.channel && event.type !== 'remote-sync') {
+      try { this.channel.postMessage({ type: 'queue-updated', source: this.tabId }); } catch { /* ignore */ }
+    }
+  }
+
+  setTransportInterceptor(fn) {
+    this.transportInterceptor = typeof fn === 'function' ? fn : null;
+  }
+
+  async _withCrossTabLock(operationId, fn) {
+    const lockName = `cellar-relay-op-${operationId}`;
+    if (typeof globalThis.navigator?.locks?.request === 'function') {
+      let acquired = false;
+      return globalThis.navigator.locks.request(lockName, { ifAvailable: true }, async lock => {
+        if (!lock) return { skipped: true, reason: 'locked-by-another-tab' };
+        acquired = true;
+        return fn();
+      }).then(res => (acquired ? res : { skipped: true, reason: 'locked-by-another-tab' }));
+    }
+
+    // Fallback lease via localStorage for browsers without Web Locks API
+    try {
+      const storage = globalThis.localStorage;
+      if (storage) {
+        const key = `${LEASE_KEY}:${operationId}`;
+        const now = Date.now();
+        const existing = JSON.parse(storage.getItem(key) || 'null');
+        if (existing && existing.owner !== this.tabId && existing.expiresAt > now) {
+          return { skipped: true, reason: 'locked-by-another-tab' };
+        }
+        storage.setItem(key, JSON.stringify({ owner: this.tabId, expiresAt: now + LEASE_TTL_MS }));
+        try {
+          return await fn();
+        } finally {
+          const check = JSON.parse(storage.getItem(key) || 'null');
+          if (check?.owner === this.tabId) storage.removeItem(key);
+        }
+      }
+    } catch {
+      // Proceed without cross-tab lock if localStorage is restricted
+    }
+    return fn();
+  }
+
+  async recoverInterrupted() {
+    const items = await this.getAll();
+    let recovered = 0;
+    for (const item of items) {
+      if (item.status === SUBMISSION_STATES.SENDING) {
+        const updated = transitionSubmission(item, SUBMISSION_STATES.STATUS_UNKNOWN, {
+          lastError: 'Tab refreshed or closed while sending. Verify status before resending to prevent duplicates.',
+          reason: 'interrupted-send-recovery',
+        });
+        await this.storage.put(STORES.queue, updated);
+        recovered++;
+      } else if (item.status === SUBMISSION_STATES.RETRY_WAIT && item.safeToRetry) {
+        this._scheduleRetry(item);
+      }
+    }
+    if (recovered > 0) this._emit({ type: 'recovered', count: recovered });
+    return recovered;
+  }
+
+  async getAll() {
+    const items = await this.storage.getAll(STORES.queue);
+    return items.sort((a, b) => Date.parse(b.createdAt || 0) - Date.parse(a.createdAt || 0));
+  }
+
+  async get(id) {
+    return this.storage.get(STORES.queue, id);
+  }
+
+  async enqueue({
+    formId = 'default',
+    payload = {},
+    endpoint = null,
+    method = 'POST',
+    safeToRetry = true,
+    idempotencyKey = null,
+    draftId = null,
+    metadata = {},
+    skipDuplicateGuard = false,
+  }) {
+    const bundle = await this.idempotency.createKeyBundle(formId, payload, idempotencyKey);
+
+    if (!skipDuplicateGuard && !idempotencyKey) {
+      const dup = this.idempotency.checkDuplicateClick(bundle.formId, bundle.payloadHash);
+      if (dup) {
+        const existing = await this.get(dup.operationId);
+        if (existing) {
+          this._emit({ type: 'duplicate-click-prevented', record: existing });
+          return { record: existing, duplicatePrevented: true };
+        }
+      }
+    }
+
+    const now = new Date().toISOString();
+    const record = {
+      id: bundle.operationId,
+      operationId: bundle.operationId,
+      idempotencyKey: bundle.idempotencyKey,
+      payloadHash: bundle.payloadHash,
+      applicationId: this.applicationId,
+      formId: bundle.formId,
+      draftId,
+      endpoint: endpoint || this.endpoint,
+      method,
+      safeToRetry: Boolean(safeToRetry),
+      payload: structuredClone(payload ?? {}),
+      metadata: structuredClone(metadata ?? {}),
+      status: SUBMISSION_STATES.QUEUED,
+      retryCount: 0,
+      maxRetries: this.retryEngine.config.maxRetries,
+      createdAt: now,
+      updatedAt: now,
+      nextRetryAt: null,
+      lastError: '',
+      receipt: null,
+      simulated: false,
+      transitions: [{ from: SUBMISSION_STATES.DRAFT, to: SUBMISSION_STATES.QUEUED, at: now, reason: 'Enqueued for delivery' }],
+    };
+
+    // Persist BEFORE attempting network dispatch
+    await this.storage.put(STORES.queue, record);
+    this.idempotency.recordSubmission(bundle.formId, bundle.payloadHash, record.operationId, record.idempotencyKey);
+    this._emit({ type: 'enqueued', record });
+    return { record, duplicatePrevented: false };
+  }
+
+  async submit({
+    formId = 'default',
+    payload = {},
+    endpoint = null,
+    safeToRetry = true,
+    idempotencyKey = null,
+    draftId = null,
+    metadata = {},
+    skipDuplicateGuard = false,
+  }) {
+    const { record, duplicatePrevented } = await this.enqueue({
+      formId, payload, endpoint, safeToRetry, idempotencyKey, draftId, metadata, skipDuplicateGuard,
+    });
+    if (duplicatePrevented) return { record, duplicatePrevented: true, delivered: record.status === SUBMISSION_STATES.DELIVERED };
+
+    const isOffline = this.networkMonitor && !this.networkMonitor.getSnapshot().online;
+    if (isOffline && !this.transportInterceptor) {
+      this._emit({ type: 'queued-offline', record });
+      return { record, queuedOffline: true, delivered: false };
+    }
+
+    const updated = await this.processOne(record.id);
+    return {
+      record: updated,
+      delivered: updated?.status === SUBMISSION_STATES.DELIVERED,
+      queuedOffline: updated?.status === SUBMISSION_STATES.QUEUED || updated?.status === SUBMISSION_STATES.RETRY_WAIT,
+    };
+  }
+
+  async _performRequest(record) {
+    const body = {
+      operationId: record.operationId,
+      applicationId: record.applicationId,
+      formId: record.formId,
+      payload: record.payload,
+      clientCreatedAt: record.createdAt,
+      simulated: Boolean(record.simulated),
+    };
+    const headers = {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      'Idempotency-Key': record.idempotencyKey,
+      'X-Relay-Operation-Id': record.operationId,
+    };
+
+    if (this.transportInterceptor) {
+      return this.transportInterceptor({
+        url: record.endpoint,
+        method: record.method || 'POST',
+        headers,
+        body,
+        record,
+        timeoutMs: this.retryEngine.config.timeoutMs,
+        defaultFetch: () => this._fetchWithTimeout(record.endpoint, {
+          method: record.method || 'POST',
+          headers,
+          body: JSON.stringify(body),
+        }),
+      });
+    }
+
+    return this._fetchWithTimeout(record.endpoint, {
+      method: record.method || 'POST',
+      headers,
+      body: JSON.stringify(body),
+    });
+  }
+
+  async _fetchWithTimeout(url, init) {
+    if (!this.fetchImpl) {
+      return { ok: false, status: 0, networkError: true, data: null, headers: {} };
+    }
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), this.retryEngine.config.timeoutMs);
+    try {
+      const response = await this.fetchImpl(url, { ...init, signal: controller.signal });
+      let data = null;
+      try { data = await response.json(); } catch { data = null; }
+      return {
+        ok: response.ok,
+        status: response.status,
+        data,
+        retryAfter: response.headers?.get?.('retry-after') || null,
+        timedOut: false,
+        networkError: false,
+      };
+    } catch (error) {
+      const timedOut = error?.name === 'AbortError';
+      return {
+        ok: false,
+        status: 0,
+        data: null,
+        error,
+        timedOut,
+        networkError: !timedOut,
+      };
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  }
+
+  _clearRetryTimer(id) {
+    const timer = this.retryTimers.get(id);
+    if (timer) {
+      clearTimeout(timer);
+      this.retryTimers.delete(id);
+    }
+  }
+
+  _scheduleRetry(record) {
+    this._clearRetryTimer(record.id);
+    if (!record.nextRetryAt) return;
+    const waitMs = Math.max(250, Date.parse(record.nextRetryAt) - Date.now());
+    const timer = setTimeout(() => {
+      this.retryTimers.delete(record.id);
+      this.processOne(record.id).catch(() => {});
+    }, waitMs);
+    this.retryTimers.set(record.id, timer);
+  }
+
+  async processOne(id) {
+    this._clearRetryTimer(id);
+    const result = await this._withCrossTabLock(id, async () => {
+      let record = await this.get(id);
+      if (!record) return null;
+      if (!canTransition(record.status, SUBMISSION_STATES.SENDING)) return record;
+
+      record = transitionSubmission(record, SUBMISSION_STATES.SENDING, {
+        lastError: '',
+        nextRetryAt: null,
+        reason: `Attempt ${record.retryCount + 1}`,
+      });
+      await this.storage.put(STORES.queue, record);
+      this._emit({ type: 'sending', record });
+
+      const response = await this._performRequest(record);
+
+      // Re-read in case user cancelled while in-flight
+      const latest = await this.get(id);
+      if (latest?.status === SUBMISSION_STATES.CANCELLED) {
+        return latest;
+      }
+
+      if (response.simulatedOffline) {
+        record = transitionSubmission(record, SUBMISSION_STATES.QUEUED, {
+          simulated: true,
+          lastError: response.reason || 'Simulated offline mode: saved safely in queue.',
+          reason: 'simulated-offline',
+        });
+        await this.storage.put(STORES.queue, record);
+        this._emit({ type: 'queued-offline', record });
+        return record;
+      }
+
+      const nextRetryCount = response.ok ? record.retryCount : record.retryCount + 1;
+      const decision = this.retryEngine.nextDecision(
+        record.retryCount,
+        {
+          status: response.status,
+          error: response.error,
+          timedOut: response.timedOut,
+          networkError: response.networkError,
+          safeToRetry: record.safeToRetry,
+        },
+        response.retryAfter
+      );
+
+      if (decision.action === 'deliver') {
+        const receipt = {
+          id: record.idempotencyKey,
+          operationId: record.operationId,
+          idempotencyKey: record.idempotencyKey,
+          receiptId: response.data?.receiptId || record.operationId,
+          acceptedAt: response.data?.acceptedAt || new Date().toISOString(),
+          idempotentReplay: Boolean(response.data?.idempotentReplay),
+          persistence: response.data?.persistence || (response.simulated ? 'local-simulation' : 'server'),
+          simulated: Boolean(response.simulated || response.data?.simulated),
+          status: response.status,
+        };
+        record = transitionSubmission(record, SUBMISSION_STATES.DELIVERED, {
+          receipt,
+          simulated: receipt.simulated,
+          lastError: receipt.idempotentReplay ? 'Idempotent replay: original receipt returned without duplicate write.' : '',
+          reason: receipt.idempotentReplay ? 'idempotent-replay' : 'delivered',
+        });
+        await this.storage.put(STORES.receipts, receipt);
+        await this.storage.put(STORES.queue, record);
+        this._emit({ type: 'delivered', record, receipt });
+        return record;
+      }
+
+      if (decision.action === 'mark_unknown') {
+        record = transitionSubmission(record, SUBMISSION_STATES.STATUS_UNKNOWN, {
+          retryCount: nextRetryCount,
+          simulated: Boolean(response.simulated),
+          lastError: decision.classification.reason,
+          reason: 'timeout-status-unknown',
+        });
+        await this.storage.put(STORES.queue, record);
+        this._emit({ type: 'status-unknown', record });
+        return record;
+      }
+
+      if (decision.action === 'retry_wait') {
+        record = transitionSubmission(record, SUBMISSION_STATES.RETRY_WAIT, {
+          retryCount: nextRetryCount,
+          simulated: Boolean(response.simulated),
+          nextRetryAt: decision.nextRetryAt,
+          lastError: `${decision.classification.reason} Retrying in ${Math.ceil(decision.delayMs / 1000)}s.`,
+          reason: decision.classification.kind,
+        });
+        await this.storage.put(STORES.queue, record);
+        this._scheduleRetry(record);
+        this._emit({ type: 'retry-scheduled', record, delayMs: decision.delayMs });
+        return record;
+      }
+
+      const errorMessage = response.data?.error || decision.classification.reason;
+      record = transitionSubmission(record, SUBMISSION_STATES.FAILED, {
+        retryCount: nextRetryCount,
+        simulated: Boolean(response.simulated),
+        lastError: errorMessage,
+        reason: decision.classification.kind,
+      });
+      await this.storage.put(STORES.queue, record);
+      this._emit({ type: 'failed', record });
+      return record;
+    });
+
+    if (result?.skipped) {
+      this._emit({ type: 'lock-skipped', id, reason: result.reason });
+      return this.get(id);
+    }
+    return result;
+  }
+
+  async flushQueue({ onlySafe = true } = {}) {
+    if (this.processing) return [];
+    this.processing = true;
+    const processed = [];
+    try {
+      const items = await this.getAll();
+      const eligible = items
+        .filter(item =>
+          (item.status === SUBMISSION_STATES.QUEUED || item.status === SUBMISSION_STATES.RETRY_WAIT) &&
+          (!onlySafe || item.safeToRetry)
+        )
+        .sort((a, b) => Date.parse(a.createdAt || 0) - Date.parse(b.createdAt || 0));
+
+      for (const item of eligible) {
+        const res = await this.processOne(item.id);
+        if (res) processed.push(res);
+      }
+    } finally {
+      this.processing = false;
+    }
+    return processed;
+  }
+
+  async manualRetry(id) {
+    let record = await this.get(id);
+    if (!record) return null;
+    if (record.status === SUBMISSION_STATES.FAILED || record.status === SUBMISSION_STATES.STATUS_UNKNOWN) {
+      record = transitionSubmission(record, SUBMISSION_STATES.QUEUED, {
+        lastError: 'Manual retry requested by user.',
+        nextRetryAt: null,
+        reason: 'manual-retry',
+      });
+      await this.storage.put(STORES.queue, record);
+      this._emit({ type: 'manual-retry', record });
+    }
+    return this.processOne(id);
+  }
+
+  async cancel(id) {
+    this._clearRetryTimer(id);
+    const record = await this.get(id);
+    if (!record) return null;
+    if (!canTransition(record.status, SUBMISSION_STATES.CANCELLED)) return record;
+    const updated = transitionSubmission(record, SUBMISSION_STATES.CANCELLED, {
+      nextRetryAt: null,
+      lastError: 'Cancelled by user.',
+      reason: 'user-cancelled',
+    });
+    await this.storage.put(STORES.queue, updated);
+    this._emit({ type: 'cancelled', record: updated });
+    return updated;
+  }
+
+  async verifyStatus(id) {
+    const record = await this.get(id);
+    if (!record || !this.fetchImpl) return { found: false, record };
+    try {
+      const url = `${this.statusEndpoint}?key=${encodeURIComponent(record.idempotencyKey)}`;
+      const response = await this.fetchImpl(url, { method: 'GET', cache: 'no-store', headers: { Accept: 'application/json' } });
+      if (!response.ok) return { found: false, status: response.status, record };
+      const data = await response.json();
+      if (data?.found && data.receipt) {
+        if (canTransition(record.status, SUBMISSION_STATES.DELIVERED)) {
+          const normalizedReceipt = {
+            ...data.receipt,
+            id: data.receipt.id || record.idempotencyKey,
+            idempotencyKey: data.receipt.idempotencyKey || record.idempotencyKey,
+            operationId: data.receipt.operationId || record.operationId,
+            verifiedViaStatus: true,
+          };
+          const updated = transitionSubmission(record, SUBMISSION_STATES.DELIVERED, {
+            receipt: normalizedReceipt,
+            lastError: 'Verified via server status check: submission was already accepted.',
+            reason: 'status-verified-delivered',
+          });
+          await this.storage.put(STORES.receipts, normalizedReceipt);
+          await this.storage.put(STORES.queue, updated);
+          this._emit({ type: 'delivered', record: updated, receipt: updated.receipt });
+          return { found: true, record: updated, receipt: updated.receipt };
+        }
+      }
+      return { found: false, data, record };
+    } catch (error) {
+      return { found: false, error: error.message, record };
+    }
+  }
+
+  async deleteRecord(id) {
+    this._clearRetryTimer(id);
+    await this.storage.delete(STORES.queue, id);
+    this._emit({ type: 'deleted', id });
+  }
+
+  async getStats() {
+    const items = await this.getAll();
+    const counts = {
+      total: items.length,
+      queued: 0,
+      sending: 0,
+      retryWait: 0,
+      delivered: 0,
+      failed: 0,
+      cancelled: 0,
+      unknown: 0,
+      active: 0,
+    };
+    for (const item of items) {
+      if (ACTIVE_STATES.has(item.status)) counts.active++;
+      switch (item.status) {
+        case SUBMISSION_STATES.QUEUED: counts.queued++; break;
+        case SUBMISSION_STATES.SENDING: counts.sending++; break;
+        case SUBMISSION_STATES.RETRY_WAIT: counts.retryWait++; break;
+        case SUBMISSION_STATES.DELIVERED: counts.delivered++; break;
+        case SUBMISSION_STATES.FAILED: counts.failed++; break;
+        case SUBMISSION_STATES.CANCELLED: counts.cancelled++; break;
+        case SUBMISSION_STATES.STATUS_UNKNOWN: counts.unknown++; break;
+        default: break;
+      }
+    }
+    return counts;
+  }
+
+  destroy() {
+    for (const timer of this.retryTimers.values()) clearTimeout(timer);
+    this.retryTimers.clear();
+    if (this.channel) {
+      try { this.channel.close(); } catch { /* ignore */ }
+    }
+    this.listeners.clear();
+  }
+}

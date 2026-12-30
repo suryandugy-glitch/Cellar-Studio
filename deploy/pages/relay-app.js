@@ -1,0 +1,729 @@
+import { CellarRelay, SIMULATION_PRESETS, STATE_META, SUBMISSION_STATES } from './relay/relay-client.js';
+
+const relay = new CellarRelay({
+  applicationId: 'cellar-relay-web',
+  endpoint: '/api/relay/submit',
+  statusEndpoint: '/api/relay/status',
+  healthEndpoint: '/api/relay/health',
+});
+
+// Register PWA service worker for offline shell launch
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./relay-sw.js').catch(() => {});
+  });
+}
+
+const el = id => document.getElementById(id);
+const toastEl = el('relay-toast');
+let toastTimer = null;
+let currentFilter = 'all';
+let currentSearch = '';
+let lastSimBundle = null;
+let pendingConfirmFn = null;
+
+function showToast(message) {
+  if (!toastEl) return;
+  toastEl.textContent = message;
+  toastEl.hidden = false;
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toastEl.hidden = true; }, 3800);
+}
+
+function escapeText(value) {
+  return String(value ?? '').replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[ch]));
+}
+
+function formatTime(iso) {
+  if (!iso) return '—';
+  try {
+    return new Date(iso).toLocaleString([], {
+      month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit',
+    });
+  } catch {
+    return String(iso);
+  }
+}
+
+function formatClock(iso) {
+  try {
+    return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  } catch {
+    return '--:--:--';
+  }
+}
+
+function downloadFile(filename, content, mimeType) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function openConfirm(title, body, okLabel, onConfirm) {
+  el('confirm-title').textContent = title;
+  el('confirm-body').textContent = body;
+  el('confirm-ok').textContent = okLabel || 'Confirm';
+  pendingConfirmFn = onConfirm;
+  el('confirm-modal').hidden = false;
+  el('confirm-ok').focus();
+}
+
+function closeConfirm() {
+  el('confirm-modal').hidden = true;
+  pendingConfirmFn = null;
+}
+
+el('confirm-cancel')?.addEventListener('click', closeConfirm);
+el('confirm-ok')?.addEventListener('click', async () => {
+  const fn = pendingConfirmFn;
+  closeConfirm();
+  if (fn) await fn();
+});
+el('confirm-modal')?.addEventListener('click', event => {
+  if (event.target === el('confirm-modal')) closeConfirm();
+});
+
+// Tab routing (hash-synced so links like #recovery and #sdk work directly)
+const TABS = ['overview', 'drafts', 'queue', 'recovery', 'simulator', 'settings', 'sdk'];
+function activateTab(name, updateHash = true) {
+  const target = TABS.includes(name) ? name : 'overview';
+  document.querySelectorAll('.relay-nav-tab').forEach(btn => {
+    btn.setAttribute('aria-selected', String(btn.dataset.tab === target));
+  });
+  TABS.forEach(tab => {
+    const panel = el(`panel-${tab}`);
+    if (panel) panel.hidden = tab !== target;
+  });
+  if (updateHash && window.location.hash !== `#${target}`) {
+    history.replaceState(null, '', `#${target}`);
+  }
+  if (target === 'settings') renderStorageInfo();
+  if (target === 'drafts') renderDrafts();
+  if (target === 'queue') renderQueue();
+  if (target === 'recovery') renderRecovery();
+}
+
+document.querySelectorAll('.relay-nav-tab').forEach(btn => {
+  btn.addEventListener('click', () => activateTab(btn.dataset.tab));
+});
+window.addEventListener('hashchange', () => activateTab(window.location.hash.slice(1), false));
+
+// Network Simulator setup
+relay.simulator.onLog = () => renderSimLogs();
+relay.queue.setTransportInterceptor(relay.simulator.createInterceptor());
+
+function renderSimPresets() {
+  const grid = el('sim-preset-grid');
+  if (!grid) return;
+  const active = relay.simulator.preset;
+  grid.innerHTML = Object.values(SIMULATION_PRESETS).map(preset => `
+    <button type="button" class="relay-preset-btn" data-preset="${preset.id}" aria-pressed="${preset.id === active}">
+      <strong>${escapeText(preset.label)}</strong>
+      <span>${escapeText(preset.description)}</span>
+    </button>
+  `).join('');
+  grid.querySelectorAll('[data-preset]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const def = relay.simulator.setPreset(btn.dataset.preset);
+      el('sim-active-badge').textContent = def.id === 'normal' ? 'Live mode' : `SIM: ${def.label}`;
+      el('sim-status-box').textContent = `${def.label}: ${def.description}`;
+      renderSimPresets();
+    });
+  });
+}
+
+function renderSimLogs() {
+  const container = el('sim-log-list');
+  if (!container) return;
+  if (!relay.simulator.logs.length) {
+    container.innerHTML = '<div class="relay-log-row"><span>--:--:--</span><span class="relay-log-info">No events recorded yet. Choose a preset or submit a form.</span></div>';
+    return;
+  }
+  container.innerHTML = relay.simulator.logs.map(entry => `
+    <div class="relay-log-row">
+      <span>${formatClock(entry.at)}</span>
+      <span class="relay-log-${entry.level}">${escapeText(entry.message)}</span>
+    </div>
+  `).join('');
+}
+
+function renderOverviewLogs(snapshot) {
+  const container = el('overview-log-list');
+  if (!container) return;
+  const items = snapshot?.history || [];
+  if (!items.length) {
+    container.innerHTML = '<div class="relay-log-row"><span>--:--:--</span><span class="relay-log-info">Waiting for first connectivity probe…</span></div>';
+    return;
+  }
+  container.innerHTML = [...items].reverse().map(item => `
+    <div class="relay-log-row">
+      <span>${formatClock(item.at)}</span>
+      <span class="${item.ok ? 'relay-log-success' : 'relay-log-warn'}">${item.ok ? 'OK' : 'FAIL'} · ${escapeText(item.source)}${item.latencyMs ? ` · ${item.latencyMs}ms` : ''}${item.note ? ` · ${escapeText(item.note)}` : ''}</span>
+    </div>
+  `).join('');
+}
+
+function badgeToneClass(tone) {
+  if (tone === 'success') return 'relay-badge-success';
+  if (tone === 'warning') return 'relay-badge-warning';
+  if (tone === 'danger') return 'relay-badge-danger';
+  if (tone === 'info') return 'relay-badge-info';
+  return '';
+}
+
+function renderNetworkUI(snapshot) {
+  const pill = el('app-net-pill');
+  pill.setAttribute('data-net-color', snapshot.color);
+  el('app-net-label').textContent = snapshot.simulated ? `${snapshot.label} (sim)` : snapshot.label;
+  el('ov-net-heading').textContent = snapshot.label;
+  el('ov-net-sim-badge').hidden = !snapshot.simulated;
+  el('ov-latency').textContent = `Latency: ${snapshot.latencyMs ? `${snapshot.latencyMs}ms` : '—'}`;
+  el('ov-checked').textContent = `Last check: ${snapshot.lastCheckedAt ? formatClock(snapshot.lastCheckedAt) : '—'}`;
+  el('ov-browser-online').textContent = `Browser flag: ${snapshot.browserOnline ? 'online' : 'offline'}`;
+
+  const persistenceBadge = el('sidebar-persistence-badge');
+  if (snapshot.persistence === 'supabase-postgres') {
+    persistenceBadge.textContent = 'API: Durable Postgres';
+    persistenceBadge.className = 'relay-badge relay-badge-success';
+  } else if (snapshot.persistence === 'ephemeral-memory') {
+    persistenceBadge.textContent = 'API: Ephemeral Memory';
+    persistenceBadge.className = 'relay-badge relay-badge-warning';
+  } else if (snapshot.persistence === 'unavailable') {
+    persistenceBadge.textContent = 'Local Simulation Mode';
+    persistenceBadge.className = 'relay-badge relay-badge-info';
+  } else {
+    persistenceBadge.textContent = 'Checking API…';
+  }
+  renderOverviewLogs(snapshot);
+}
+
+function applyBadNetworkUI(enabled) {
+  el('bad-network-banner').hidden = !enabled;
+  el('ov-bad-net-toggle').checked = Boolean(enabled);
+  el('set-bad-network').checked = Boolean(enabled);
+}
+
+async function refreshCounts() {
+  const [drafts, stats] = await Promise.all([relay.drafts.getDrafts(), relay.queue.getStats()]);
+  el('count-drafts').textContent = drafts.length;
+  el('count-queue').textContent = stats.active + stats.failed;
+  el('count-recovery').textContent = drafts.length + stats.total;
+
+  el('stat-drafts').textContent = drafts.length;
+  el('stat-pending').textContent = stats.queued + stats.sending + stats.retryWait;
+  el('stat-delivered').textContent = stats.delivered;
+  el('stat-attention').textContent = stats.failed + stats.unknown;
+}
+
+async function renderDrafts() {
+  const container = el('drafts-list');
+  const drafts = await relay.drafts.getDrafts();
+  if (!drafts.length) {
+    container.innerHTML = '<div class="relay-empty">No saved drafts yet. Type in the Demo Form on Overview or click <strong>New standalone draft</strong>.</div>';
+    return;
+  }
+  container.innerHTML = drafts.map(draft => {
+    const preview = Object.values(draft.fields || {}).filter(Boolean).join(' · ').slice(0, 180) || '(empty draft)';
+    return `
+      <article class="relay-item">
+        <div class="relay-item-top">
+          <h3 class="relay-item-title">${escapeText(draft.title)}</h3>
+          <span class="relay-badge">Draft</span>
+        </div>
+        <div class="relay-item-meta">
+          <span>Form: ${escapeText(draft.formId)}</span>
+          <span>Chars: ${draft.charCount || 0}</span>
+          <span>Saved: ${escapeText(formatTime(draft.updatedAt))}</span>
+        </div>
+        <p class="relay-item-preview">${escapeText(preview)}</p>
+        <div class="relay-actions">
+          <button type="button" class="relay-btn relay-btn-sm relay-btn-primary" data-draft-edit="${escapeText(draft.id)}">Edit</button>
+          <button type="button" class="relay-btn relay-btn-sm" data-draft-restore="${escapeText(draft.id)}">Restore to demo</button>
+          <button type="button" class="relay-btn relay-btn-sm" data-draft-txt="${escapeText(draft.id)}">Export TXT</button>
+          <button type="button" class="relay-btn relay-btn-sm relay-btn-danger" data-draft-delete="${escapeText(draft.id)}">Delete</button>
+        </div>
+      </article>
+    `;
+  }).join('');
+
+  container.querySelectorAll('[data-draft-edit]').forEach(btn => {
+    btn.addEventListener('click', () => openDraftEditor(btn.dataset.draftEdit));
+  });
+  container.querySelectorAll('[data-draft-restore]').forEach(btn => {
+    btn.addEventListener('click', () => restoreDraftToDemo(btn.dataset.draftRestore));
+  });
+  container.querySelectorAll('[data-draft-txt]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const draft = await relay.drafts.getDraft(btn.dataset.draftTxt);
+      if (draft) downloadFile(`relay-draft-${draft.id}.txt`, relay.drafts.exportDraftAsText(draft), 'text/plain;charset=utf-8');
+    });
+  });
+  container.querySelectorAll('[data-draft-delete]').forEach(btn => {
+    btn.addEventListener('click', () => confirmDeleteDraft(btn.dataset.draftDelete));
+  });
+}
+
+async function openDraftEditor(draftId) {
+  const draft = await relay.drafts.getDraft(draftId);
+  if (!draft) return;
+  el('de-id').value = draft.id;
+  el('de-title').value = draft.title || '';
+  el('de-content').value = draft.fields?.message || draft.fields?.body || Object.values(draft.fields || {}).join('\n');
+  el('draft-editor-title').textContent = `Edit: ${draft.title}`;
+  el('draft-editor-card').hidden = false;
+  el('de-content').focus();
+}
+
+async function restoreDraftToDemo(draftId) {
+  const draft = await relay.drafts.getDraft(draftId);
+  if (!draft) return;
+  const form = el('demo-form');
+  if (draft.fields?.name !== undefined || draft.fields?.email !== undefined || draft.fields?.message !== undefined) {
+    relay.drafts.restoreIntoForm(form, draft);
+  } else {
+    el('df-subject').value = draft.title || '';
+    el('df-message').value = draft.fields?.body || Object.values(draft.fields || {}).join('\n');
+  }
+  activateTab('overview');
+  showToast('Draft restored into the Demo Form.');
+}
+
+function confirmDeleteDraft(draftId) {
+  openConfirm(
+    'Delete draft permanently?',
+    'This removes the draft from IndexedDB on this device. Export a copy first if you might need it.',
+    'Delete draft',
+    async () => {
+      await relay.drafts.deleteDraft(draftId);
+      await refreshAll();
+      showToast('Draft permanently deleted.');
+    }
+  );
+}
+
+function renderSubmissionItem(item) {
+  const meta = STATE_META[item.status] || { label: item.status, tone: 'neutral' };
+  const canRetry = [SUBMISSION_STATES.FAILED, SUBMISSION_STATES.STATUS_UNKNOWN, SUBMISSION_STATES.QUEUED, SUBMISSION_STATES.RETRY_WAIT].includes(item.status);
+  const canCancel = [SUBMISSION_STATES.QUEUED, SUBMISSION_STATES.RETRY_WAIT, SUBMISSION_STATES.SENDING].includes(item.status);
+  const canVerify = [SUBMISSION_STATES.STATUS_UNKNOWN, SUBMISSION_STATES.FAILED, SUBMISSION_STATES.SENDING].includes(item.status);
+  const title = item.payload?.subject || item.payload?.name || `Submission (${item.formId})`;
+  const preview = Object.values(item.payload || {}).filter(v => typeof v === 'string' && v.trim()).join(' · ').slice(0, 160);
+
+  return `
+    <article class="relay-item">
+      <div class="relay-item-top">
+        <h3 class="relay-item-title">${escapeText(title)}</h3>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          ${item.simulated ? '<span class="relay-badge relay-badge-sim">Simulated</span>' : ''}
+          <span class="relay-badge ${badgeToneClass(meta.tone)}">${escapeText(meta.label)}</span>
+        </div>
+      </div>
+      <div class="relay-item-meta">
+        <span>Op: ${escapeText(item.operationId)}</span>
+        <span>Key: ${escapeText(item.idempotencyKey)}</span>
+        <span>Retries: ${item.retryCount} / ${item.maxRetries}</span>
+        <span>${item.safeToRetry ? 'Safe auto-retry' : 'Manual retry only'}</span>
+        <span>Updated: ${escapeText(formatTime(item.updatedAt))}</span>
+      </div>
+      ${preview ? `<p class="relay-item-preview">${escapeText(preview)}</p>` : ''}
+      ${item.lastError ? `<p class="relay-item-note">${escapeText(item.lastError)}</p>` : ''}
+      ${item.receipt ? `<p class="relay-item-note">Receipt: <code>${escapeText(item.receipt.receiptId)}</code> · Persistence: <strong>${escapeText(item.receipt.persistence)}</strong>${item.receipt.idempotentReplay ? ' · Replayed without duplicate write' : ''}</p>` : ''}
+      <div class="relay-actions">
+        ${canRetry ? `<button type="button" class="relay-btn relay-btn-sm relay-btn-primary" data-sub-retry="${escapeText(item.id)}">Retry</button>` : ''}
+        ${canVerify ? `<button type="button" class="relay-btn relay-btn-sm" data-sub-verify="${escapeText(item.id)}">Verify status</button>` : ''}
+        ${canCancel ? `<button type="button" class="relay-btn relay-btn-sm" data-sub-cancel="${escapeText(item.id)}">Cancel</button>` : ''}
+        <button type="button" class="relay-btn relay-btn-sm relay-btn-danger" data-sub-delete="${escapeText(item.id)}">Delete</button>
+      </div>
+    </article>
+  `;
+}
+
+function wireSubmissionActions(container) {
+  container.querySelectorAll('[data-sub-retry]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      showToast('Retrying submission…');
+      const res = await relay.queue.manualRetry(btn.dataset.subRetry);
+      await refreshAll();
+      showToast(`Status: ${res?.status || 'updated'}`);
+    });
+  });
+  container.querySelectorAll('[data-sub-verify]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const check = await relay.queue.verifyStatus(btn.dataset.subVerify);
+      await refreshAll();
+      showToast(check.found ? 'Verified on server: already DELIVERED!' : 'No server receipt found for that key yet.');
+    });
+  });
+  container.querySelectorAll('[data-sub-cancel]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      await relay.queue.cancel(btn.dataset.subCancel);
+      await refreshAll();
+      showToast('Submission cancelled.');
+    });
+  });
+  container.querySelectorAll('[data-sub-delete]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      openConfirm(
+        'Delete submission record?',
+        'This removes the queued/history record from this browser only.',
+        'Delete record',
+        async () => {
+          await relay.queue.deleteRecord(btn.dataset.subDelete);
+          await refreshAll();
+          showToast('Submission record deleted.');
+        }
+      );
+    });
+  });
+}
+
+async function renderQueue() {
+  const container = el('queue-list');
+  const items = await relay.queue.getAll();
+  if (!items.length) {
+    container.innerHTML = '<div class="relay-empty">Queue is empty. Submit the Demo Form or run a preset in the Network Simulator.</div>';
+    return;
+  }
+  container.innerHTML = items.map(renderSubmissionItem).join('');
+  wireSubmissionActions(container);
+}
+
+async function renderRecovery() {
+  const container = el('recovery-list');
+  const entries = await relay.recovery.listEntries({ query: currentSearch, filter: currentFilter });
+  if (!entries.length) {
+    container.innerHTML = '<div class="relay-empty">No matching drafts or submissions found.</div>';
+    return;
+  }
+  container.innerHTML = entries.map(entry => {
+    if (entry.kind === 'draft') {
+      return `
+        <article class="relay-item">
+          <div class="relay-item-top">
+            <h3 class="relay-item-title">${escapeText(entry.title)}</h3>
+            <span class="relay-badge">Draft</span>
+          </div>
+          <div class="relay-item-meta">
+            <span>Form: ${escapeText(entry.formId)}</span>
+            <span>Updated: ${escapeText(formatTime(entry.updatedAt))}</span>
+          </div>
+          <p class="relay-item-preview">${escapeText(entry.preview || '(empty)')}</p>
+          <div class="relay-actions">
+            <button type="button" class="relay-btn relay-btn-sm relay-btn-primary" data-rc-restore="${escapeText(entry.id)}">Restore</button>
+            <button type="button" class="relay-btn relay-btn-sm" data-rc-txt="${escapeText(entry.id)}">Export TXT</button>
+            <button type="button" class="relay-btn relay-btn-sm relay-btn-danger" data-rc-del-draft="${escapeText(entry.id)}">Delete</button>
+          </div>
+        </article>
+      `;
+    }
+    return renderSubmissionItem(entry.raw);
+  }).join('');
+
+  wireSubmissionActions(container);
+  container.querySelectorAll('[data-rc-restore]').forEach(btn => {
+    btn.addEventListener('click', () => restoreDraftToDemo(btn.dataset.rcRestore));
+  });
+  container.querySelectorAll('[data-rc-txt]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const draft = await relay.drafts.getDraft(btn.dataset.rcTxt);
+      if (draft) downloadFile(`relay-draft-${draft.id}.txt`, relay.drafts.exportDraftAsText(draft), 'text/plain;charset=utf-8');
+    });
+  });
+  container.querySelectorAll('[data-rc-del-draft]').forEach(btn => {
+    btn.addEventListener('click', () => confirmDeleteDraft(btn.dataset.rcDelDraft));
+  });
+}
+
+async function renderStorageInfo() {
+  const usage = await relay.getStorageUsage();
+  el('storage-kind-badge').textContent = usage.kind === 'indexeddb' ? 'IndexedDB' : 'Memory fallback';
+  const kb = (usage.usage / 1024).toFixed(1);
+  const quotaText = usage.quota ? `${(usage.quota / (1024 * 1024)).toFixed(0)} MiB estimated quota` : 'quota reported by browser policy';
+  el('storage-usage-text').textContent = `Approximate usage: ${kb} KiB (${quotaText}). Persistent storage permission: ${usage.persistent ? 'granted' : 'default/best-effort'}.`;
+}
+
+async function refreshAll() {
+  await refreshCounts();
+  renderDrafts();
+  renderQueue();
+  renderRecovery();
+  renderSimLogs();
+}
+
+function hydrateSettingsForm() {
+  const s = relay.settings;
+  el('set-bad-network').checked = Boolean(s.badNetworkMode);
+  el('set-auto-flush').checked = Boolean(s.autoFlushOnReconnect);
+  el('set-debounce').value = s.debounceMs;
+  el('set-max-retries').value = s.maxRetries;
+  el('set-timeout').value = s.timeoutMs;
+  el('set-retention').value = s.retentionDays;
+  applyBadNetworkUI(s.badNetworkMode);
+}
+
+async function init() {
+  await relay.init();
+  hydrateSettingsForm();
+  renderSimPresets();
+  renderSimLogs();
+
+  relay.onNetworkChange(renderNetworkUI);
+  relay.onQueueChange(() => refreshAll());
+  relay.onDraftChange(() => refreshAll());
+
+  const draftBinding = relay.enableDraftRecovery('demo-form', {
+    onSaved: (draft, error) => {
+      if (error) {
+        el('ov-draft-status').textContent = 'Storage quota/error';
+        showToast(error.message);
+        return;
+      }
+      el('ov-draft-status').textContent = draft ? `Saved ${formatClock(draft.updatedAt)}` : 'Idle';
+    },
+    onRestored: draft => {
+      el('ov-draft-status').textContent = `Restored ${formatClock(draft.updatedAt)}`;
+      showToast('Previous draft recovered from IndexedDB.');
+    },
+  });
+
+  // Top & overview controls
+  el('app-net-pill').addEventListener('click', () => relay.network.probe('manual'));
+  el('overview-probe-btn').addEventListener('click', async () => {
+    await relay.network.probe('manual');
+    showToast('Network health probe completed.');
+  });
+  el('overview-flush-btn').addEventListener('click', async () => {
+    const flushed = await relay.flushQueue();
+    await refreshAll();
+    showToast(flushed.length ? `Processed ${flushed.length} eligible item(s).` : 'No safe queued items ready.');
+  });
+
+  // Bad-Network Mode toggles
+  const toggleBadNet = async enabled => {
+    await relay.setBadNetworkMode(enabled);
+    applyBadNetworkUI(enabled);
+    showToast(enabled ? 'Bad-Network Mode enabled.' : 'Bad-Network Mode disabled.');
+  };
+  el('ov-bad-net-toggle').addEventListener('change', e => toggleBadNet(e.target.checked));
+  el('banner-disable-bnm').addEventListener('click', () => toggleBadNet(false));
+
+  // Demo form
+  el('df-save-draft').addEventListener('click', async () => {
+    const saved = await draftBinding.flush(true);
+    showToast(saved ? 'Draft saved explicitly to IndexedDB.' : 'Enter text in at least one field first.');
+    await refreshAll();
+  });
+  el('df-fill-sample').addEventListener('click', () => {
+    el('df-name').value = 'Maya Patel';
+    el('df-email').value = 'maya.patel@example.test';
+    el('df-subject').value = 'Site inspection update (fictional demo)';
+    el('df-message').value = 'Connectivity dropped during upload near sector 4. Please verify receipt once back online.';
+    draftBinding.flush(false);
+  });
+  el('df-clear-form').addEventListener('click', async () => {
+    el('demo-form').reset();
+    await relay.drafts.clearFormDraft('demo-form');
+    el('ov-draft-status').textContent = 'Cleared';
+    await refreshAll();
+  });
+  el('demo-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const payload = {
+      name: el('df-name').value.trim(),
+      email: el('df-email').value.trim(),
+      subject: el('df-subject').value.trim(),
+      message: el('df-message').value.trim(),
+    };
+    if (!payload.name && !payload.subject && !payload.message) {
+      showToast('Enter at least a name, subject, or message before submitting.');
+      return;
+    }
+    const safeToRetry = el('df-safe-retry').checked;
+    const result = await relay.submit({ formId: 'demo-form', payload, safeToRetry });
+    lastSimBundle = { key: result.record.idempotencyKey, payload };
+    await refreshAll();
+    if (result.duplicatePrevented) {
+      showToast('Duplicate click ignored: matching request was just submitted.');
+    } else if (result.record.status === SUBMISSION_STATES.DELIVERED) {
+      showToast(`Delivered! Receipt: ${result.record.receipt?.receiptId}`);
+    } else {
+      showToast(`Saved with status: ${result.record.status}`);
+    }
+  });
+
+  // Drafts tab
+  el('new-draft-btn').addEventListener('click', async () => {
+    const created = await relay.drafts.createNewDraft({
+      formId: 'standalone',
+      title: 'Untitled draft',
+      fields: { body: '' },
+    });
+    await refreshAll();
+    openDraftEditor(created.id);
+  });
+  el('draft-editor-close').addEventListener('click', () => { el('draft-editor-card').hidden = true; });
+  el('draft-editor-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const id = el('de-id').value;
+    if (!id) return;
+    await relay.drafts.saveDraft({
+      formId: 'standalone',
+      draftId: id,
+      title: el('de-title').value,
+      fields: { body: el('de-content').value },
+      explicit: true,
+    });
+    showToast('Draft saved locally.');
+    await refreshAll();
+  });
+  el('de-restore-to-demo').addEventListener('click', () => {
+    const id = el('de-id').value;
+    if (id) restoreDraftToDemo(id);
+  });
+
+  // Export handlers
+  const exportJson = async () => {
+    downloadFile('cellar-relay-recovery.json', await relay.recovery.exportAllAsJSON(), 'application/json');
+    showToast('Exported drafts and submissions as JSON.');
+  };
+  const exportTxt = async () => {
+    downloadFile('cellar-relay-recovery.txt', await relay.recovery.exportAllAsText(), 'text/plain;charset=utf-8');
+    showToast('Exported drafts and submissions as TXT.');
+  };
+  el('drafts-export-json').addEventListener('click', exportJson);
+  el('drafts-export-txt').addEventListener('click', exportTxt);
+  el('rc-export-json').addEventListener('click', exportJson);
+  el('rc-export-txt').addEventListener('click', exportTxt);
+
+  // Queue tab
+  el('queue-flush-btn').addEventListener('click', async () => {
+    const flushed = await relay.flushQueue();
+    await refreshAll();
+    showToast(flushed.length ? `Processed ${flushed.length} item(s).` : 'No eligible safe items in queue.');
+  });
+  el('queue-refresh-btn').addEventListener('click', refreshAll);
+
+  // Recovery Center search & filter
+  el('rc-search').addEventListener('input', e => {
+    currentSearch = e.target.value;
+    renderRecovery();
+  });
+  document.querySelectorAll('[data-rc-filter]').forEach(chip => {
+    chip.addEventListener('click', () => {
+      currentFilter = chip.dataset.rcFilter;
+      document.querySelectorAll('[data-rc-filter]').forEach(c => c.setAttribute('aria-pressed', String(c === chip)));
+      renderRecovery();
+    });
+  });
+
+  // Simulator controls
+  el('sim-send-demo').addEventListener('click', async () => {
+    const payload = {
+      name: 'Maya Patel',
+      email: 'maya.patel@example.test',
+      subject: `Simulated test (${relay.simulator.getPreset().label})`,
+      message: 'Fictional demo message verifying queue and idempotency semantics.',
+    };
+    const res = await relay.submit({ formId: 'simulator-demo', payload, safeToRetry: true, skipDuplicateGuard: true });
+    lastSimBundle = { key: res.record.idempotencyKey, payload };
+    el('sim-status-box').textContent = `Status: ${res.record.status} · Op: ${res.record.operationId} · Key: ${res.record.idempotencyKey}`;
+    await refreshAll();
+  });
+  el('sim-replay-btn').addEventListener('click', async () => {
+    if (!lastSimBundle) {
+      el('sim-status-box').textContent = 'Run Send demo payload first to capture an Idempotency-Key.';
+      return;
+    }
+    const res = await relay.submit({
+      formId: 'simulator-demo',
+      payload: lastSimBundle.payload,
+      idempotencyKey: lastSimBundle.key,
+      skipDuplicateGuard: true,
+    });
+    el('sim-status-box').textContent = res.record.receipt?.idempotentReplay
+      ? `Idempotent replay confirmed (200 OK): same receipt ${res.record.receipt.receiptId}, zero duplicates.`
+      : `Replay result: ${res.record.status} — ${res.record.lastError || 'check simulator log.'}`;
+    await refreshAll();
+  });
+  el('sim-conflict-btn').addEventListener('click', async () => {
+    if (!lastSimBundle) {
+      el('sim-status-box').textContent = 'Run Send demo payload first to capture an Idempotency-Key.';
+      return;
+    }
+    const alteredPayload = { ...lastSimBundle.payload, message: 'ALTERED payload using the same idempotency key!' };
+    const res = await relay.submit({
+      formId: 'simulator-demo',
+      payload: alteredPayload,
+      idempotencyKey: lastSimBundle.key,
+      skipDuplicateGuard: true,
+    });
+    el('sim-status-box').textContent = `Conflict test result: ${res.record.status} — ${res.record.lastError}`;
+    await refreshAll();
+  });
+  el('sim-clear-log').addEventListener('click', () => {
+    relay.simulator.logs = [];
+    renderSimLogs();
+  });
+
+  // Settings form
+  el('settings-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const updated = await relay.updateSettings({
+      badNetworkMode: el('set-bad-network').checked,
+      autoFlushOnReconnect: el('set-auto-flush').checked,
+      debounceMs: Math.max(100, Number(el('set-debounce').value) || 350),
+      maxRetries: Math.max(1, Math.min(12, Number(el('set-max-retries').value) || 5)),
+      timeoutMs: Math.max(1500, Number(el('set-timeout').value) || 10000),
+      retentionDays: Math.max(1, Number(el('set-retention').value) || 30),
+    });
+    applyBadNetworkUI(updated.badNetworkMode);
+    showToast('Settings saved locally.');
+  });
+
+  el('delete-all-data-btn').addEventListener('click', () => {
+    openConfirm(
+      'Delete ALL local Relay data?',
+      'This permanently clears every draft, queued submission, receipt, and saved setting in this browser. Export first if needed.',
+      'Delete everything',
+      async () => {
+        await relay.clearAllData();
+        el('demo-form').reset();
+        hydrateSettingsForm();
+        await refreshAll();
+        await renderStorageInfo();
+        showToast('All local Cellar Relay data deleted.');
+      }
+    );
+  });
+
+  // SDK copy buttons
+  document.querySelectorAll('[data-copy-target]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const target = el(btn.getAttribute('data-copy-target'));
+      if (!target) return;
+      try {
+        await navigator.clipboard.writeText(target.textContent);
+        showToast('Code snippet copied.');
+      } catch {
+        showToast('Select the snippet to copy manually.');
+      }
+    });
+  });
+
+  // Initial hash route & render
+  const initialHash = window.location.hash.slice(1);
+  if (initialHash) activateTab(initialHash, false);
+  await refreshAll();
+}
+
+init().catch(() => {
+  showToast('Failed to initialize local IndexedDB storage.');
+});
