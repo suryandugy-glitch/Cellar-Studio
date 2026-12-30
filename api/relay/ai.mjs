@@ -87,54 +87,75 @@ export function buildAiHandler({ env = process.env, fetchImpl = globalThis.fetch
       queueCount: Number(body.context.queueCount) || 0,
     } : {};
 
+    const anthropicKey = env.ANTHROPIC_API_KEY?.trim();
     const openRouterKey = env.OPENROUTER_API_KEY?.trim();
     const gatewayKey = env.AI_GATEWAY_API_KEY?.trim();
 
-    if (!openRouterKey && !gatewayKey) {
+    if (!anthropicKey && !openRouterKey && !gatewayKey) {
       const local = answerLocalQuestion(question, context);
       return sendJson(res, 200, { ok: true, mode: 'local-fallback', provider: 'relay-local-engine', reply: local.reply });
     }
 
-    const endpoint = openRouterKey
-      ? 'https://openrouter.ai/api/v1/chat/completions'
-      : 'https://ai-gateway.vercel.sh/v1/chat/completions';
-    const apiKey = openRouterKey || gatewayKey;
-    const model = env.CELLAR_RELAY_AI_MODEL?.trim() || (openRouterKey ? 'openrouter/free' : 'openai/gpt-4o-mini');
+    const systemPrompt = 'You are Relay Intelligence, a concise engineering assistant for Cellar Relay (offline-first draft recovery, IndexedDB, network health monitoring, idempotent queues with SHA-256 hashing, AES-GCM-256 vault, CLI, OpenAPI). Be honest about browser limits. Never invent features or claim encryption unless using the AES-GCM vault.';
+    const userPrompt = `${question}\n\n(Optional non-sensitive metadata: network=${context.networkStatus || 'unknown'}, drafts=${context.draftCount}, queue=${context.queueCount})`;
 
     try {
-      const response = await fetchImpl(endpoint, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          model,
-          max_tokens: 400,
-          temperature: 0.2,
-          messages: [
-            {
-              role: 'system',
-              content: 'You are Relay Intelligence, a concise engineering assistant for Cellar Relay (offline-first draft recovery, IndexedDB, network health monitoring, idempotent queues with SHA-256 hashing, AES-GCM-256 vault, CLI, OpenAPI). Be honest about browser limits. Never invent features or claim encryption unless using the AES-GCM vault.',
-            },
-            {
-              role: 'user',
-              content: `${question}\n\n(Optional non-sensitive metadata: network=${context.networkStatus || 'unknown'}, drafts=${context.draftCount}, queue=${context.queueCount})`,
-            },
-          ],
-        }),
-      });
+      let response;
+      let provider;
+      if (anthropicKey) {
+        provider = 'anthropic';
+        const model = env.CELLAR_RELAY_AI_MODEL?.trim() || 'claude-sonnet-4-20250514';
+        response = await fetchImpl('https://api.anthropic.com/v1/messages', {
+          method: 'POST',
+          headers: {
+            'x-api-key': anthropicKey,
+            'anthropic-version': '2023-06-01',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            model,
+            max_tokens: 400,
+            system: systemPrompt,
+            messages: [{ role: 'user', content: userPrompt }],
+          }),
+        });
+      } else {
+        provider = openRouterKey ? 'openrouter' : 'vercel-ai-gateway';
+        const endpoint = openRouterKey
+          ? 'https://openrouter.ai/api/v1/chat/completions'
+          : 'https://ai-gateway.vercel.sh/v1/chat/completions';
+        const apiKey = openRouterKey || gatewayKey;
+        const model = env.CELLAR_RELAY_AI_MODEL?.trim() || (openRouterKey ? 'openrouter/free' : 'openai/gpt-4o-mini');
+        response = await fetchImpl(endpoint, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            model,
+            max_tokens: 400,
+            temperature: 0.2,
+            messages: [
+              { role: 'system', content: systemPrompt },
+              { role: 'user', content: userPrompt },
+            ],
+          }),
+        });
+      }
       if (!response.ok) {
         const local = answerLocalQuestion(question, context);
         return sendJson(res, 200, { ok: true, mode: 'local-fallback', provider: 'relay-local-engine', reply: local.reply });
       }
       const data = await response.json();
-      const reply = data?.choices?.[0]?.message?.content?.trim();
+      const reply = provider === 'anthropic'
+        ? data?.content?.[0]?.text?.trim()
+        : data?.choices?.[0]?.message?.content?.trim();
       if (!reply) {
         const local = answerLocalQuestion(question, context);
         return sendJson(res, 200, { ok: true, mode: 'local-fallback', provider: 'relay-local-engine', reply: local.reply });
       }
-      return sendJson(res, 200, { ok: true, mode: 'cloud', provider: openRouterKey ? 'openrouter' : 'vercel-ai-gateway', reply });
+      return sendJson(res, 200, { ok: true, mode: 'cloud', provider, reply });
     } catch {
       const local = answerLocalQuestion(question, context);
       return sendJson(res, 200, { ok: true, mode: 'local-fallback', provider: 'relay-local-engine', reply: local.reply });

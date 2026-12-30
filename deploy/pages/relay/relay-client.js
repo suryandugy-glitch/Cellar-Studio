@@ -400,7 +400,7 @@ export class CellarRelay {
     return JSON.stringify({
       generatedAt: new Date().toISOString(),
       product: 'Cellar Relay',
-      version: '4.2.0',
+      version: '5.0.0',
       note: 'Privacy-safe diagnostics: contains metadata counts only, zero draft or payload contents.',
       network: {
         status: this.network.getSnapshot().status,
