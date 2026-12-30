@@ -12,6 +12,7 @@
       const saved = window.localStorage.getItem(STORAGE_KEY);
       if (THEMES.includes(saved)) return saved;
     } catch { /* ignore */ }
+    if (window.matchMedia?.('(prefers-color-scheme: light)').matches) return 'light';
     return 'dark';
   };
 
