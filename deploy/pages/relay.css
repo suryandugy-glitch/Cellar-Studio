@@ -991,6 +991,72 @@ body.relay-standalone :is(button, a, summary):focus-visible {
 }
 .r-cmd-item span { font: 500 0.72rem/1 var(--r-mono); color: var(--r-dim); }
 
+/* Relay Intelligence / AI Assistant UI */
+.r-ai-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+.r-ai-block {
+  border: 1px solid var(--r-border);
+  border-radius: var(--r-radius-sm);
+  background: var(--r-surface-2);
+  padding: 13px 15px;
+}
+.r-ai-block h4 {
+  margin: 0 0 8px;
+  font: 700 0.74rem/1.2 var(--r-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--r-cyan);
+}
+.r-ai-block ul { margin: 0; padding-left: 18px; display: grid; gap: 5px; font-size: 0.87rem; }
+.r-ai-leak-warn {
+  border-color: color-mix(in srgb, var(--r-rose) 55%, var(--r-border));
+  background: var(--r-rose-bg);
+}
+.r-ai-leak-ok {
+  border-color: color-mix(in srgb, var(--r-emerald) 45%, var(--r-border));
+  background: var(--r-emerald-bg);
+}
+.r-chat-log {
+  display: grid;
+  gap: 10px;
+  max-height: 300px;
+  overflow-y: auto;
+  padding: 12px;
+  border-radius: var(--r-radius-sm);
+  border: 1px solid var(--r-border);
+  background: var(--r-bg);
+}
+.r-chat-msg {
+  padding: 10px 13px;
+  border-radius: 10px;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  max-width: 90%;
+}
+.r-chat-user {
+  justify-self: end;
+  background: var(--r-emerald-bg);
+  border: 1px solid color-mix(in srgb, var(--r-emerald) 38%, transparent);
+}
+.r-chat-ai {
+  justify-self: start;
+  background: var(--r-surface-2);
+  border: 1px solid var(--r-border);
+}
+.r-score-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font: 700 0.78rem/1 var(--r-mono);
+  background: var(--r-cyan-bg);
+  color: var(--r-cyan);
+}
+@media (max-width: 720px) {
+  .r-ai-grid { grid-template-columns: 1fr; }
+}
+
 /* ============================================================
  * Motion, Micro-Interactions & Visual Polish (GPU-composited)
  * Automatically disabled under prefers-reduced-motion OR

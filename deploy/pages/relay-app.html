@@ -1,10 +1,12 @@
 <!doctype html>
 <html lang="en" data-relay-theme="dark">
+
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#090d16">
-  <meta name="description" content="Cellar Relay web application: automatic draft recovery, snapshots, network health monitor, offline queue, Recovery Center, Network Simulator, and Developer SDK.">
+  <meta name="description"
+    content="Cellar Relay web application: automatic draft recovery, snapshots, network health monitor, offline queue, Recovery Center, Network Simulator, and Developer SDK.">
   <title>App — Cellar Relay</title>
   <link rel="icon" href="./relay-icon.svg" type="image/svg+xml">
   <link rel="manifest" href="./relay-manifest.webmanifest">
@@ -13,12 +15,14 @@
   <script src="./relay-privacy.js" defer></script>
   <script type="module" src="./relay-app.js"></script>
 </head>
+
 <body class="relay-standalone">
   <a class="r-skip" href="#main">Skip to workspace</a>
 
   <div class="r-bnm-banner" id="bad-network-banner" hidden>
     <div class="r-wrap">
-      <span>BAD-NETWORK MODE ACTIVE — Animations disabled, probes reduced, aggressive local draft saving enabled. (Does not change actual internet speed.)</span>
+      <span>BAD-NETWORK MODE ACTIVE — Animations disabled, probes reduced, aggressive local draft saving enabled. (Does
+        not change actual internet speed.)</span>
       <button type="button" class="relay-btn relay-btn-sm" id="banner-disable-bnm">Disable</button>
     </div>
   </div>
@@ -28,7 +32,7 @@
       <a class="r-brand" href="./relay.html" aria-label="Cellar Relay overview">
         <img src="./relay-icon.svg" width="30" height="30" alt="">
         <span>Cellar Relay</span>
-        <span class="r-brand-tag">v2.1</span>
+        <span class="r-brand-tag">v3.0</span>
       </a>
       <nav class="r-nav" id="relay-nav" aria-label="Primary navigation">
         <a href="./relay.html">Overview</a>
@@ -38,32 +42,47 @@
       </nav>
       <div class="r-header-right">
         <button type="button" class="r-theme-btn" id="open-cmd-btn" title="Open Command Palette (Ctrl+K)">⌘K</button>
-        <button type="button" class="r-status-pill" id="app-net-pill" data-net-color="green" title="Click to probe network health now">
+        <button type="button" class="r-status-pill" id="app-net-pill" data-net-color="green"
+          title="Click to probe network health now">
           <span class="r-dot" aria-hidden="true"></span>
           <span id="app-net-label">Connected</span>
         </button>
         <button type="button" class="r-theme-btn" id="relay-theme-toggle">Light</button>
-        <button class="r-menu-toggle" id="relay-menu-toggle" type="button" aria-expanded="false" aria-controls="relay-nav" aria-label="Open navigation"><span></span><span></span></button>
+        <button class="r-menu-toggle" id="relay-menu-toggle" type="button" aria-expanded="false"
+          aria-controls="relay-nav" aria-label="Open navigation"><span></span><span></span></button>
       </div>
     </div>
   </header>
 
   <main id="main" class="r-wrap relay-app-shell">
     <aside class="relay-sidebar" role="tablist" aria-label="Cellar Relay workspace">
-      <button class="relay-nav-tab" role="tab" type="button" id="tab-overview" data-tab="overview" aria-selected="true" aria-controls="panel-overview"><span>Overview</span></button>
-      <button class="relay-nav-tab" role="tab" type="button" id="tab-drafts" data-tab="drafts" aria-selected="false" aria-controls="panel-drafts"><span>Drafts</span><span class="relay-nav-count" id="count-drafts">0</span></button>
-      <button class="relay-nav-tab" role="tab" type="button" id="tab-queue" data-tab="queue" aria-selected="false" aria-controls="panel-queue"><span>Queue</span><span class="relay-nav-count" id="count-queue">0</span></button>
-      <button class="relay-nav-tab" role="tab" type="button" id="tab-recovery" data-tab="recovery" aria-selected="false" aria-controls="panel-recovery"><span>Recovery Center</span><span class="relay-nav-count" id="count-recovery">0</span></button>
-      <button class="relay-nav-tab" role="tab" type="button" id="tab-simulator" data-tab="simulator" aria-selected="false" aria-controls="panel-simulator"><span>Network Simulator</span></button>
-      <button class="relay-nav-tab" role="tab" type="button" id="tab-settings" data-tab="settings" aria-selected="false" aria-controls="panel-settings"><span>Settings</span></button>
-      <button class="relay-nav-tab" role="tab" type="button" id="tab-sdk" data-tab="sdk" aria-selected="false" aria-controls="panel-sdk"><span>Developer SDK</span></button>
+      <button class="relay-nav-tab" role="tab" type="button" id="tab-overview" data-tab="overview" aria-selected="true"
+        aria-controls="panel-overview"><span>Overview</span></button>
+      <button class="relay-nav-tab" role="tab" type="button" id="tab-drafts" data-tab="drafts" aria-selected="false"
+        aria-controls="panel-drafts"><span>Drafts</span><span class="relay-nav-count"
+          id="count-drafts">0</span></button>
+      <button class="relay-nav-tab" role="tab" type="button" id="tab-queue" data-tab="queue" aria-selected="false"
+        aria-controls="panel-queue"><span>Queue</span><span class="relay-nav-count" id="count-queue">0</span></button>
+      <button class="relay-nav-tab" role="tab" type="button" id="tab-recovery" data-tab="recovery" aria-selected="false"
+        aria-controls="panel-recovery"><span>Recovery Center</span><span class="relay-nav-count"
+          id="count-recovery">0</span></button>
+      <button class="relay-nav-tab" role="tab" type="button" id="tab-simulator" data-tab="simulator"
+        aria-selected="false" aria-controls="panel-simulator"><span>Network Simulator</span></button>
+      <button class="relay-nav-tab" role="tab" type="button" id="tab-settings" data-tab="settings" aria-selected="false"
+        aria-controls="panel-settings"><span>Settings</span></button>
+      <button class="relay-nav-tab" role="tab" type="button" id="tab-sdk" data-tab="sdk" aria-selected="false"
+        aria-controls="panel-sdk"><span>Developer SDK</span></button>
+      <button class="relay-nav-tab" role="tab" type="button" id="tab-ai" data-tab="ai" aria-selected="false"
+        aria-controls="panel-ai"><span>AI Assistant</span><span class="relay-nav-count">Local</span></button>
 
       <div class="relay-sidebar-box">
         <strong style="display:block;margin-bottom:5px">Local-First Privacy</strong>
-        <p class="r-small r-muted" style="margin:0 0 9px">Drafts stay in this browser’s IndexedDB. Passwords, OTPs, and payment fields are excluded by default.</p>
+        <p class="r-small r-muted" style="margin:0 0 9px">Drafts stay in this browser’s IndexedDB. Passwords, OTPs, and
+          payment fields are excluded by default.</p>
         <span class="relay-badge" id="sidebar-persistence-badge">Checking API…</span>
         <span class="relay-badge relay-badge-info" id="sidebar-tabs-badge" style="margin-top:6px">1 tab open</span>
-        <p class="r-small r-muted" style="margin:9px 0 0;font-size:0.75rem">Shortcuts: <code>Ctrl+K</code> palette · <code>Ctrl+S</code> save · <code>Alt+1–7</code> tabs</p>
+        <p class="r-small r-muted" style="margin:9px 0 0;font-size:0.75rem">Shortcuts: <code>Ctrl+K</code> palette ·
+          <code>Ctrl+S</code> save · <code>Alt+1–8</code> tabs</p>
       </div>
     </aside>
 
@@ -71,10 +90,13 @@
       <!-- OVERVIEW -->
       <section class="relay-panel" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview">
         <div class="relay-panel-header">
-          <div><span class="relay-kicker">Workspace</span><h1>Overview</h1></div>
+          <div><span class="relay-kicker">Workspace</span>
+            <h1>Overview</h1>
+          </div>
           <div class="relay-actions">
             <button type="button" class="relay-btn relay-btn-sm" id="overview-probe-btn">Probe network</button>
-            <button type="button" class="relay-btn relay-btn-sm relay-btn-primary" id="overview-flush-btn">Flush safe queue</button>
+            <button type="button" class="relay-btn relay-btn-sm relay-btn-primary" id="overview-flush-btn">Flush safe
+              queue</button>
           </div>
         </div>
 
@@ -88,10 +110,13 @@
         <div class="relay-grid-2">
           <article class="relay-card">
             <div class="relay-card-head">
-              <div><span class="relay-kicker">Network health</span><h2 id="ov-net-heading">Connected</h2></div>
+              <div><span class="relay-kicker">Network health</span>
+                <h2 id="ov-net-heading">Connected</h2>
+              </div>
               <span class="relay-badge relay-badge-sim" id="ov-net-sim-badge" hidden>Simulated</span>
             </div>
-            <p class="r-small r-muted" id="ov-net-detail">Browser events + controlled probes to <code>/api/relay/health</code>.</p>
+            <p class="r-small r-muted" id="ov-net-detail">Browser events + controlled probes to
+              <code>/api/relay/health</code>.</p>
             <div class="relay-item-meta" style="margin-top:10px">
               <span id="ov-latency">Latency: —</span>
               <span id="ov-avg-latency">Avg: —</span>
@@ -103,19 +128,24 @@
             <div class="r-sparkline" id="ov-sparkline" role="img" aria-label="Recent network probe latency bars"></div>
             <div class="r-signal-wrap" id="ov-signal-wrap" data-flow-state="online" style="margin-top:12px">
               <svg class="r-signal-svg" viewBox="0 0 560 56" role="img" aria-label="Live signal flow indicator">
-                <path class="r-signal-track" d="M56 28 H504"/>
-                <path class="r-signal-flow" d="M56 28 H504"/>
-                <rect class="r-signal-node" x="16" y="13" width="80" height="30" rx="8"/><text class="r-signal-label" x="56" y="32">DEVICE</text>
-                <rect class="r-signal-node" x="162" y="13" width="90" height="30" rx="8"/><text class="r-signal-label" x="207" y="32">INDEXEDDB</text>
-                <rect class="r-signal-node" x="318" y="13" width="84" height="30" rx="8"/><text class="r-signal-label" x="360" y="32">QUEUE</text>
-                <rect class="r-signal-node" x="464" y="13" width="80" height="30" rx="8"/><text class="r-signal-label" x="504" y="32">SERVER</text>
+                <path class="r-signal-track" d="M56 28 H504" />
+                <path class="r-signal-flow" d="M56 28 H504" />
+                <rect class="r-signal-node" x="16" y="13" width="80" height="30" rx="8" /><text class="r-signal-label"
+                  x="56" y="32">DEVICE</text>
+                <rect class="r-signal-node" x="162" y="13" width="90" height="30" rx="8" /><text class="r-signal-label"
+                  x="207" y="32">INDEXEDDB</text>
+                <rect class="r-signal-node" x="318" y="13" width="84" height="30" rx="8" /><text class="r-signal-label"
+                  x="360" y="32">QUEUE</text>
+                <rect class="r-signal-node" x="464" y="13" width="80" height="30" rx="8" /><text class="r-signal-label"
+                  x="504" y="32">SERVER</text>
               </svg>
             </div>
           </article>
           <article class="relay-card relay-card-accent">
             <span class="relay-kicker">Resilience control</span>
             <h2>Bad-Network Mode</h2>
-            <p class="r-small r-muted" style="margin:0 0 12px">Suppresses optional animations, lowers probe cadence, and saves drafts aggressively.</p>
+            <p class="r-small r-muted" style="margin:0 0 12px">Suppresses optional animations, lowers probe cadence, and
+              saves drafts aggressively.</p>
             <label class="relay-toggle-row" for="ov-bad-net-toggle">
               <strong>Enable Bad-Network Mode</strong>
               <input id="ov-bad-net-toggle" type="checkbox">
@@ -125,26 +155,45 @@
 
         <article class="relay-card">
           <div class="relay-card-head">
-            <div><span class="relay-kicker">Auto-saved to IndexedDB</span><h2>Protected Demo Form</h2></div>
+            <div><span class="relay-kicker">Auto-saved to IndexedDB</span>
+              <h2>Protected Demo Form</h2>
+            </div>
             <span class="relay-badge" id="ov-draft-status">Idle</span>
           </div>
-          <p class="r-small r-muted">Use fictional data only. Password and OTP fields below are intentionally excluded from draft storage.</p>
+          <p class="r-small r-muted">Use fictional data only. Password and OTP fields below are intentionally excluded
+            from draft storage.</p>
           <form id="demo-form" novalidate>
             <div class="relay-field-row">
-              <div class="relay-field"><label for="df-name">Name</label><input id="df-name" name="name" type="text" placeholder="Maya Patel"></div>
-              <div class="relay-field"><label for="df-email">Email</label><input id="df-email" name="email" type="email" placeholder="maya.patel@example.test"></div>
+              <div class="relay-field"><label for="df-name">Name</label><input id="df-name" name="name" type="text"
+                  placeholder="Maya Patel"></div>
+              <div class="relay-field"><label for="df-email">Email</label><input id="df-email" name="email" type="email"
+                  placeholder="maya.patel@example.test"></div>
             </div>
             <div class="relay-field-row">
-              <div class="relay-field"><label for="df-subject">Subject</label><input id="df-subject" name="subject" type="text" placeholder="Field survey report (demo)"></div>
-              <div class="relay-field"><label for="df-priority">Queue priority</label><select id="df-priority" name="priority"><option value="normal" selected>Normal</option><option value="high">High (flushes first)</option><option value="low">Low</option></select></div>
+              <div class="relay-field"><label for="df-subject">Subject</label><input id="df-subject" name="subject"
+                  type="text" placeholder="Field survey report (demo)"></div>
+              <div class="relay-field"><label for="df-priority">Queue priority</label><select id="df-priority"
+                  name="priority">
+                  <option value="normal" selected>Normal</option>
+                  <option value="high">High (flushes first)</option>
+                  <option value="low">Low</option>
+                </select></div>
             </div>
-            <div class="relay-field"><label for="df-message">Message</label><textarea id="df-message" name="message" placeholder="Type here, simulate offline mode, submit, refresh, and recover."></textarea></div>
+            <div class="relay-field"><label for="df-message">Message</label><textarea id="df-message" name="message"
+                placeholder="Type here, simulate offline mode, submit, refresh, and recover."></textarea></div>
             <div class="relay-field-row">
-              <div class="relay-field"><label for="df-password">Password <span class="relay-badge">Excluded</span></label><input id="df-password" name="password" type="password" autocomplete="current-password" placeholder="Never saved"></div>
-              <div class="relay-field"><label for="df-otp">One-time code <span class="relay-badge">Excluded</span></label><input id="df-otp" name="otp" type="text" autocomplete="one-time-code" placeholder="Never saved"></div>
+              <div class="relay-field"><label for="df-password">Password <span
+                    class="relay-badge">Excluded</span></label><input id="df-password" name="password" type="password"
+                  autocomplete="current-password" placeholder="Never saved"></div>
+              <div class="relay-field"><label for="df-otp">One-time code <span
+                    class="relay-badge">Excluded</span></label><input id="df-otp" name="otp" type="text"
+                  autocomplete="one-time-code" placeholder="Never saved"></div>
             </div>
             <label class="relay-toggle-row" for="df-safe-retry" style="margin-bottom:13px">
-              <div><strong>Destination supports safe retry (Idempotency-Key)</strong><div class="r-small r-muted">Disable to require manual review before retrying unsupported destinations.</div></div>
+              <div><strong>Destination supports safe retry (Idempotency-Key)</strong>
+                <div class="r-small r-muted">Disable to require manual review before retrying unsupported destinations.
+                </div>
+              </div>
               <input id="df-safe-retry" type="checkbox" checked>
             </label>
             <div class="relay-actions">
@@ -157,7 +206,11 @@
         </article>
 
         <article class="relay-card">
-          <div class="relay-card-head"><div><span class="relay-kicker">Probe history</span><h3>Recent Events</h3></div></div>
+          <div class="relay-card-head">
+            <div><span class="relay-kicker">Probe history</span>
+              <h3>Recent Events</h3>
+            </div>
+          </div>
           <div class="relay-log-list" id="overview-log-list" aria-live="polite"></div>
         </article>
       </section>
@@ -165,7 +218,9 @@
       <!-- DRAFTS -->
       <section class="relay-panel" id="panel-drafts" role="tabpanel" aria-labelledby="tab-drafts" hidden>
         <div class="relay-panel-header">
-          <div><span class="relay-kicker">IndexedDB local store</span><h1>Drafts</h1></div>
+          <div><span class="relay-kicker">IndexedDB local store</span>
+            <h1>Drafts</h1>
+          </div>
           <div class="relay-actions">
             <button type="button" class="relay-btn relay-btn-sm relay-btn-primary" id="new-draft-btn">New draft</button>
             <button type="button" class="relay-btn relay-btn-sm" id="drafts-import-btn">Import JSON</button>
@@ -176,11 +231,23 @@
           </div>
         </div>
         <article class="relay-card" id="draft-editor-card" hidden>
-          <div class="relay-card-head"><div><span class="relay-kicker">Editor</span><h2 id="draft-editor-title">Edit draft</h2><p class="r-small r-muted" id="de-metrics" style="margin:4px 0 0">0 words · 0 chars · &lt;1 min read</p></div><div class="relay-actions"><button type="button" class="relay-btn relay-btn-sm" id="de-preview-toggle">Preview</button><button type="button" class="relay-btn relay-btn-sm" id="draft-editor-close">Close</button></div></div>
+          <div class="relay-card-head">
+            <div><span class="relay-kicker">Editor</span>
+              <h2 id="draft-editor-title">Edit draft</h2>
+              <p class="r-small r-muted" id="de-metrics" style="margin:4px 0 0">0 words · 0 chars · &lt;1 min read</p>
+            </div>
+            <div class="relay-actions"><button type="button" class="relay-btn relay-btn-sm relay-btn-primary"
+                id="de-ai-analyze">Analyze with AI</button><button type="button" class="relay-btn relay-btn-sm"
+                id="de-preview-toggle">Preview</button><button type="button" class="relay-btn relay-btn-sm"
+                id="draft-editor-close">Close</button></div>
+          </div>
           <form id="draft-editor-form" novalidate>
             <input type="hidden" id="de-id">
-            <div class="relay-field"><label for="de-title">Title</label><input id="de-title" type="text" placeholder="Draft title"></div>
-            <div class="relay-field" id="de-edit-wrap"><label for="de-content">Body (supports # headings, **bold**, *italic* preview)</label><textarea id="de-content" rows="6" placeholder="Write freely…"></textarea></div>
+            <div class="relay-field"><label for="de-title">Title</label><input id="de-title" type="text"
+                placeholder="Draft title"></div>
+            <div class="relay-field" id="de-edit-wrap"><label for="de-content">Body (supports # headings, **bold**,
+                *italic* preview)</label><textarea id="de-content" rows="6" placeholder="Write freely…"></textarea>
+            </div>
             <div class="r-preview-box" id="de-preview-box" hidden style="margin-bottom:13px"></div>
             <div class="relay-actions">
               <button type="submit" class="relay-btn relay-btn-primary">Save draft</button>
@@ -189,7 +256,8 @@
           </form>
         </article>
         <div class="relay-card" style="padding:14px 16px">
-          <div class="r-template-bar" id="draft-template-bar"><span class="r-small r-muted" style="font-weight:700">Templates:</span></div>
+          <div class="r-template-bar" id="draft-template-bar"><span class="r-small r-muted"
+              style="font-weight:700">Templates:</span></div>
         </div>
         <div class="relay-list" id="drafts-list"></div>
       </section>
@@ -197,30 +265,37 @@
       <!-- QUEUE -->
       <section class="relay-panel" id="panel-queue" role="tabpanel" aria-labelledby="tab-queue" hidden>
         <div class="relay-panel-header">
-          <div><span class="relay-kicker">Persistent state machine</span><h1>Submission Queue</h1></div>
+          <div><span class="relay-kicker">Persistent state machine</span>
+            <h1>Submission Queue</h1>
+          </div>
           <div class="relay-actions">
-            <button type="button" class="relay-btn relay-btn-sm relay-btn-primary" id="queue-flush-btn">Retry eligible items</button>
+            <button type="button" class="relay-btn relay-btn-sm relay-btn-primary" id="queue-flush-btn">Retry eligible
+              items</button>
             <button type="button" class="relay-btn relay-btn-sm" id="queue-retry-failed-btn">Retry all failed</button>
             <button type="button" class="relay-btn relay-btn-sm" id="queue-export-csv-btn">Export CSV</button>
             <button type="button" class="relay-btn relay-btn-sm" id="queue-clear-completed-btn">Clear completed</button>
             <button type="button" class="relay-btn relay-btn-sm" id="queue-refresh-btn">Refresh</button>
           </div>
         </div>
-        <p class="r-small r-muted" style="margin:0">Operations persist before dispatch and use Web Locks (with <code>localStorage</code> lease fallback) to prevent duplicate tab processing.</p>
+        <p class="r-small r-muted" style="margin:0">Operations persist before dispatch and use Web Locks (with
+          <code>localStorage</code> lease fallback) to prevent duplicate tab processing.</p>
         <div class="relay-list" id="queue-list"></div>
       </section>
 
       <!-- RECOVERY CENTER -->
       <section class="relay-panel" id="panel-recovery" role="tabpanel" aria-labelledby="tab-recovery" hidden>
         <div class="relay-panel-header">
-          <div><span class="relay-kicker">Unified view</span><h1>Recovery Center</h1></div>
+          <div><span class="relay-kicker">Unified view</span>
+            <h1>Recovery Center</h1>
+          </div>
           <div class="relay-actions">
             <button type="button" class="relay-btn relay-btn-sm" id="rc-import-btn">Import backup JSON</button>
             <button type="button" class="relay-btn relay-btn-sm" id="rc-export-json">Export all JSON</button>
             <button type="button" class="relay-btn relay-btn-sm" id="rc-export-txt">Export all TXT</button>
           </div>
         </div>
-        <div class="relay-toolbar"><input type="search" id="rc-search" placeholder="Search drafts, subjects, keys, statuses…" aria-label="Search recovery records"></div>
+        <div class="relay-toolbar"><input type="search" id="rc-search"
+            placeholder="Search drafts, subjects, keys, statuses…" aria-label="Search recovery records"></div>
         <div class="relay-chips" role="group" aria-label="Filter recovery items">
           <button type="button" class="relay-chip" data-rc-filter="all" aria-pressed="true">All</button>
           <button type="button" class="relay-chip" data-rc-filter="drafts" aria-pressed="false">Drafts</button>
@@ -236,29 +311,40 @@
       <!-- SIMULATOR -->
       <section class="relay-panel" id="panel-simulator" role="tabpanel" aria-labelledby="tab-simulator" hidden>
         <div class="relay-panel-header">
-          <div><span class="relay-kicker">Interactive lab</span><h1>Network Simulator</h1></div>
+          <div><span class="relay-kicker">Interactive lab</span>
+            <h1>Network Simulator</h1>
+          </div>
           <span class="relay-badge relay-badge-sim" id="sim-active-badge">Live mode</span>
         </div>
         <article class="relay-card">
           <h3>Choose a simulated network condition</h3>
-          <p class="r-small r-muted" style="margin:0 0 13px">Presets alter only Relay’s demo transport inside this tab — never your real device network.</p>
+          <p class="r-small r-muted" style="margin:0 0 13px">Presets alter only Relay’s demo transport inside this tab —
+            never your real device network.</p>
           <div class="relay-preset-grid" id="sim-preset-grid"></div>
         </article>
         <div class="relay-grid-2">
           <article class="relay-card">
-            <span class="relay-kicker">Verification tests</span><h3>Run a simulated submission</h3>
-            <p class="r-small r-muted">Test offline queue, 503 backoff, timeout → <code>STATUS_UNKNOWN</code>, idempotent replay (<code>200</code>), or payload conflict (<code>409</code>).</p>
+            <span class="relay-kicker">Verification tests</span>
+            <h3>Run a simulated submission</h3>
+            <p class="r-small r-muted">Test offline queue, 503 backoff, timeout → <code>STATUS_UNKNOWN</code>,
+              idempotent replay (<code>200</code>), or payload conflict (<code>409</code>).</p>
             <div class="relay-actions" style="margin-top:13px">
               <button type="button" class="relay-btn relay-btn-primary" id="sim-send-demo">Send demo payload</button>
               <button type="button" class="relay-btn" id="sim-replay-btn">Replay last key (200)</button>
-              <button type="button" class="relay-btn relay-btn-danger" id="sim-conflict-btn">Conflict payload (409)</button>
+              <button type="button" class="relay-btn relay-btn-danger" id="sim-conflict-btn">Conflict payload
+                (409)</button>
               <button type="button" class="relay-btn" id="sim-batch-btn">Stress batch (5 items)</button>
             </div>
-            <p class="relay-item-note" id="sim-status-box" role="status" style="margin-top:13px">Select a preset above and click Send demo payload.</p>
+            <p class="relay-item-note" id="sim-status-box" role="status" style="margin-top:13px">Select a preset above
+              and click Send demo payload.</p>
             <div class="r-diff-box" id="sim-diff-box" hidden aria-label="Payload conflict diff"></div>
           </article>
           <article class="relay-card">
-            <div class="relay-card-head"><div><span class="relay-kicker">Trace</span><h3>Simulator Log</h3></div><button type="button" class="relay-btn relay-btn-sm" id="sim-clear-log">Clear log</button></div>
+            <div class="relay-card-head">
+              <div><span class="relay-kicker">Trace</span>
+                <h3>Simulator Log</h3>
+              </div><button type="button" class="relay-btn relay-btn-sm" id="sim-clear-log">Clear log</button>
+            </div>
             <div class="relay-log-list" id="sim-log-list" aria-live="polite"></div>
           </article>
         </div>
@@ -266,32 +352,57 @@
 
       <!-- SETTINGS -->
       <section class="relay-panel" id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
-        <div class="relay-panel-header"><div><span class="relay-kicker">Preferences &amp; privacy</span><h1>Settings</h1></div></div>
+        <div class="relay-panel-header">
+          <div><span class="relay-kicker">Preferences &amp; privacy</span>
+            <h1>Settings</h1>
+          </div>
+        </div>
         <article class="relay-card">
           <h3>Resilience &amp; retry tuning</h3>
           <form id="settings-form" novalidate style="margin-top:13px">
             <label class="relay-toggle-row" for="set-bad-network" style="margin-bottom:12px">
-              <div><strong>Enable Bad-Network Mode</strong><div class="r-small r-muted">Disables optional animations, lowers probe cadence, and saves drafts aggressively.</div></div>
+              <div><strong>Enable Bad-Network Mode</strong>
+                <div class="r-small r-muted">Disables optional animations, lowers probe cadence, and saves drafts
+                  aggressively.</div>
+              </div>
               <input id="set-bad-network" type="checkbox">
             </label>
             <label class="relay-toggle-row" for="set-auto-flush" style="margin-bottom:14px">
-              <div><strong>Auto-flush safe queued items on reconnect</strong><div class="r-small r-muted">Resumes only operations marked <code>safeToRetry</code> when connectivity returns.</div></div>
+              <div><strong>Auto-flush safe queued items on reconnect</strong>
+                <div class="r-small r-muted">Resumes only operations marked <code>safeToRetry</code> when connectivity
+                  returns.</div>
+              </div>
               <input id="set-auto-flush" type="checkbox" checked>
             </label>
             <div class="relay-field-row">
-              <div class="relay-field"><label for="set-debounce">Auto-save debounce (ms)</label><input id="set-debounce" type="number" min="100" max="5000" step="50"></div>
-              <div class="relay-field"><label for="set-max-retries">Max retry attempts</label><input id="set-max-retries" type="number" min="1" max="12" step="1"></div>
-              <div class="relay-field"><label for="set-timeout">Request timeout (ms)</label><input id="set-timeout" type="number" min="1500" max="60000" step="500"></div>
-              <div class="relay-field"><label for="set-retention">Draft retention (days)</label><input id="set-retention" type="number" min="1" max="365" step="1"></div>
+              <div class="relay-field"><label for="set-debounce">Auto-save debounce (ms)</label><input id="set-debounce"
+                  type="number" min="100" max="5000" step="50"></div>
+              <div class="relay-field"><label for="set-max-retries">Max retry attempts</label><input
+                  id="set-max-retries" type="number" min="1" max="12" step="1"></div>
+              <div class="relay-field"><label for="set-timeout">Request timeout (ms)</label><input id="set-timeout"
+                  type="number" min="1500" max="60000" step="500"></div>
+              <div class="relay-field"><label for="set-retention">Draft retention (days)</label><input
+                  id="set-retention" type="number" min="1" max="365" step="1"></div>
             </div>
-            <div class="relay-actions"><button type="submit" class="relay-btn relay-btn-primary">Save settings</button></div>
+            <div class="relay-actions"><button type="submit" class="relay-btn relay-btn-primary">Save settings</button>
+            </div>
           </form>
         </article>
         <article class="relay-card">
-          <div class="relay-card-head"><div><span class="relay-kicker">Optional Web Crypto API</span><h3>Client-Side Encryption Vault (AES-GCM-256)</h3></div><span class="relay-badge relay-badge-success">PBKDF2 · 120k</span></div>
-          <p class="r-small r-muted">Encrypt sensitive text client-side with a passphrase before saving or exporting. Your passphrase never leaves memory or this device. Forgetting the passphrase makes ciphertext unrecoverable.</p>
-          <div class="relay-field" style="margin-top:10px"><label for="vault-pass">Passphrase (min 6 chars)</label><input id="vault-pass" type="password" autocomplete="new-password" placeholder="Enter a strong passphrase"></div>
-          <div class="relay-field"><label for="vault-text">Plaintext or Encrypted JSON Envelope</label><textarea id="vault-text" rows="4" placeholder="Paste text to encrypt, or paste an encrypted JSON envelope to decrypt…"></textarea></div>
+          <div class="relay-card-head">
+            <div><span class="relay-kicker">Optional Web Crypto API</span>
+              <h3>Client-Side Encryption Vault (AES-GCM-256)</h3>
+            </div><span class="relay-badge relay-badge-success">PBKDF2 · 120k</span>
+          </div>
+          <p class="r-small r-muted">Encrypt sensitive text client-side with a passphrase before saving or exporting.
+            Your passphrase never leaves memory or this device. Forgetting the passphrase makes ciphertext
+            unrecoverable.</p>
+          <div class="relay-field" style="margin-top:10px"><label for="vault-pass">Passphrase (min 6
+              chars)</label><input id="vault-pass" type="password" autocomplete="new-password"
+              placeholder="Enter a strong passphrase"></div>
+          <div class="relay-field"><label for="vault-text">Plaintext or Encrypted JSON Envelope</label><textarea
+              id="vault-text" rows="4"
+              placeholder="Paste text to encrypt, or paste an encrypted JSON envelope to decrypt…"></textarea></div>
           <div class="relay-actions">
             <button type="button" class="relay-btn relay-btn-primary" id="vault-encrypt-btn">Encrypt (AES-GCM)</button>
             <button type="button" class="relay-btn" id="vault-decrypt-btn">Decrypt envelope</button>
@@ -300,13 +411,19 @@
           <p class="r-small r-muted" id="vault-status" role="status" style="margin:10px 0 0">Ready.</p>
         </article>
         <article class="relay-card">
-          <div class="relay-card-head"><div><span class="relay-kicker">Storage</span><h3>Local Storage Overview</h3></div><span class="relay-badge" id="storage-kind-badge">IndexedDB</span></div>
+          <div class="relay-card-head">
+            <div><span class="relay-kicker">Storage</span>
+              <h3>Local Storage Overview</h3>
+            </div><span class="relay-badge" id="storage-kind-badge">IndexedDB</span>
+          </div>
           <p class="r-small r-muted" id="storage-usage-text">Calculating usage…</p>
-          <p class="r-small r-muted">Local browser storage can be cleared by the browser or OS and is not claimed to be encrypted at rest.</p>
+          <p class="r-small r-muted">Local browser storage can be cleared by the browser or OS and is not claimed to be
+            encrypted at rest.</p>
           <div class="relay-actions" style="margin-top:12px">
             <button type="button" class="relay-btn" id="request-persist-btn">Request persistent storage</button>
             <button type="button" class="relay-btn" id="export-diagnostics-btn">Export diagnostics JSON</button>
-            <button type="button" class="relay-btn relay-btn-danger" id="delete-all-data-btn">Delete all local data</button>
+            <button type="button" class="relay-btn relay-btn-danger" id="delete-all-data-btn">Delete all local
+              data</button>
           </div>
         </article>
       </section>
@@ -314,7 +431,9 @@
       <!-- SDK -->
       <section class="relay-panel" id="panel-sdk" role="tabpanel" aria-labelledby="tab-sdk" hidden>
         <div class="relay-panel-header">
-          <div><span class="relay-kicker">ES Module + TypeScript definitions</span><h1>Developer SDK</h1></div>
+          <div><span class="relay-kicker">ES Module + TypeScript definitions</span>
+            <h1>Developer SDK</h1>
+          </div>
           <div class="relay-actions">
             <a class="relay-btn relay-btn-sm" href="./relay/relay-client.d.ts">Download .d.ts</a>
             <a class="relay-btn relay-btn-sm" href="./relay/relay-client.js">Client source</a>
@@ -323,7 +442,8 @@
         <article class="relay-card">
           <h3>Quick start</h3>
           <div class="relay-code-wrap" style="margin-top:12px">
-            <div class="relay-code-bar"><span>integration.js</span><button type="button" class="relay-btn relay-btn-sm" data-copy-target="sdk-code-1">Copy</button></div>
+            <div class="relay-code-bar"><span>integration.js</span><button type="button" class="relay-btn relay-btn-sm"
+                data-copy-target="sdk-code-1">Copy</button></div>
             <pre><code id="sdk-code-1">import { CellarRelay } from './relay/relay-client.js';
 
 const relay = new CellarRelay({
@@ -348,41 +468,177 @@ const result = await relay.submit({
           <h3>API Reference</h3>
           <div class="relay-table-wrap">
             <table class="relay-table">
-              <thead><tr><th>Method</th><th>Purpose</th></tr></thead>
+              <thead>
+                <tr>
+                  <th>Method</th>
+                  <th>Purpose</th>
+                </tr>
+              </thead>
               <tbody>
-                <tr><td><code>init()</code></td><td>Opens IndexedDB, loads settings, prunes expired drafts, recovers interrupted sends, starts monitoring.</td></tr>
-                <tr><td><code>enableDraftRecovery(formId, opts)</code></td><td>Debounced auto-save &amp; restore for eligible inputs while excluding sensitive fields.</td></tr>
-                <tr><td><code>onNetworkChange(cb)</code></td><td>Subscribes to <code>online</code>, <code>slow</code>, <code>unstable</code>, <code>reconnecting</code>, and <code>offline</code> updates.</td></tr>
-                <tr><td><code>submit(opts)</code></td><td>Persists queue record with unique operation ID &amp; idempotency key before dispatch.</td></tr>
-                <tr><td><code>restoreDraftVersion(id, idx)</code></td><td>Reverts a draft to a previous rolling snapshot.</td></tr>
-                <tr><td><code>exportReceipt(operationId)</code></td><td>Exports a delivered submission’s receipt JSON.</td></tr>
-                <tr><td><code>checkStatus(operationId)</code></td><td>Queries <code>/api/relay/status?key=...</code> to verify <code>STATUS_UNKNOWN</code> records.</td></tr>
-                <tr><td><code>retry(id) / cancel(id)</code></td><td>Manual retry or cancel queued submissions.</td></tr>
-                <tr><td><code>clearAllData()</code></td><td>Deletes all drafts, queue items, receipts, and settings from IndexedDB.</td></tr>
+                <tr>
+                  <td><code>init()</code></td>
+                  <td>Opens IndexedDB, loads settings, prunes expired drafts, recovers interrupted sends, starts
+                    monitoring.</td>
+                </tr>
+                <tr>
+                  <td><code>enableDraftRecovery(formId, opts)</code></td>
+                  <td>Debounced auto-save &amp; restore for eligible inputs while excluding sensitive fields.</td>
+                </tr>
+                <tr>
+                  <td><code>onNetworkChange(cb)</code></td>
+                  <td>Subscribes to <code>online</code>, <code>slow</code>, <code>unstable</code>,
+                    <code>reconnecting</code>, and <code>offline</code> updates.</td>
+                </tr>
+                <tr>
+                  <td><code>submit(opts)</code></td>
+                  <td>Persists queue record with unique operation ID &amp; idempotency key before dispatch.</td>
+                </tr>
+                <tr>
+                  <td><code>restoreDraftVersion(id, idx)</code></td>
+                  <td>Reverts a draft to a previous rolling snapshot.</td>
+                </tr>
+                <tr>
+                  <td><code>exportReceipt(operationId)</code></td>
+                  <td>Exports a delivered submission’s receipt JSON.</td>
+                </tr>
+                <tr>
+                  <td><code>checkStatus(operationId)</code></td>
+                  <td>Queries <code>/api/relay/status?key=...</code> to verify <code>STATUS_UNKNOWN</code> records.</td>
+                </tr>
+                <tr>
+                  <td><code>retry(id) / cancel(id)</code></td>
+                  <td>Manual retry or cancel queued submissions.</td>
+                </tr>
+                <tr>
+                  <td><code>clearAllData()</code></td>
+                  <td>Deletes all drafts, queue items, receipts, and settings from IndexedDB.</td>
+                </tr>
               </tbody>
             </table>
           </div>
         </article>
         <article class="relay-card">
-          <div class="relay-card-head"><div><span class="relay-kicker">Interactive tool</span><h3>Retry Backoff Schedule Calculator</h3></div></div>
+          <div class="relay-card-head">
+            <div><span class="relay-kicker">Interactive tool</span>
+              <h3>Retry Backoff Schedule Calculator</h3>
+            </div>
+          </div>
           <p class="r-small r-muted">Preview exact exponential backoff + jitter retry windows before deploying.</p>
           <div class="relay-field-row" style="margin-top:10px">
-            <div class="relay-field"><label for="calc-base">Base delay (ms)</label><input id="calc-base" type="number" min="100" max="10000" step="100" value="1000"></div>
-            <div class="relay-field"><label for="calc-max">Max retries</label><input id="calc-max" type="number" min="1" max="10" step="1" value="5"></div>
+            <div class="relay-field"><label for="calc-base">Base delay (ms)</label><input id="calc-base" type="number"
+                min="100" max="10000" step="100" value="1000"></div>
+            <div class="relay-field"><label for="calc-max">Max retries</label><input id="calc-max" type="number" min="1"
+                max="10" step="1" value="5"></div>
           </div>
-          <div class="relay-table-wrap"><table class="relay-table"><thead><tr><th>Attempt</th><th>Min delay (jitter)</th><th>Max delay (exp)</th><th>Cumulative max</th></tr></thead><tbody id="calc-tbody"></tbody></table></div>
+          <div class="relay-table-wrap">
+            <table class="relay-table">
+              <thead>
+                <tr>
+                  <th>Attempt</th>
+                  <th>Min delay (jitter)</th>
+                  <th>Max delay (exp)</th>
+                  <th>Cumulative max</th>
+                </tr>
+              </thead>
+              <tbody id="calc-tbody"></tbody>
+            </table>
+          </div>
         </article>
         <article class="relay-card">
-          <div class="relay-card-head"><div><span class="relay-kicker">Developer tools</span><h3>Idempotency Key &amp; SHA-256 Hash Verifier</h3></div></div>
-          <p class="r-small r-muted">Generate valid <code>Idempotency-Key</code> values and compute canonical SHA-256 hashes matching <code>api/relay/submit.mjs</code>.</p>
+          <div class="relay-card-head">
+            <div><span class="relay-kicker">Developer tools</span>
+              <h3>Idempotency Key &amp; SHA-256 Hash Verifier</h3>
+            </div>
+          </div>
+          <p class="r-small r-muted">Generate valid <code>Idempotency-Key</code> values and compute canonical SHA-256
+            hashes matching <code>api/relay/submit.mjs</code>.</p>
           <div class="relay-field-row" style="margin-top:10px">
-            <div class="relay-field"><label for="tool-key-input">Idempotency Key</label><input id="tool-key-input" type="text" placeholder="rlk_..."></div>
-            <div class="relay-field" style="align-content:end"><div class="relay-actions"><button type="button" class="relay-btn relay-btn-sm relay-btn-primary" id="tool-gen-key">Generate key</button><button type="button" class="relay-btn relay-btn-sm" id="tool-validate-key">Validate</button><button type="button" class="relay-btn relay-btn-sm" id="tool-copy-key">Copy</button></div></div>
+            <div class="relay-field"><label for="tool-key-input">Idempotency Key</label><input id="tool-key-input"
+                type="text" placeholder="rlk_..."></div>
+            <div class="relay-field" style="align-content:end">
+              <div class="relay-actions"><button type="button" class="relay-btn relay-btn-sm relay-btn-primary"
+                  id="tool-gen-key">Generate key</button><button type="button" class="relay-btn relay-btn-sm"
+                  id="tool-validate-key">Validate</button><button type="button" class="relay-btn relay-btn-sm"
+                  id="tool-copy-key">Copy</button></div>
+            </div>
           </div>
           <p class="r-small r-muted" id="tool-key-status" style="margin:0 0 12px"></p>
-          <div class="relay-field"><label for="tool-hash-input">JSON Payload to hash</label><textarea id="tool-hash-input" rows="3" spellcheck="false">{"name":"Maya","message":"Hello"}</textarea></div>
-          <div class="relay-actions"><button type="button" class="relay-btn relay-btn-sm relay-btn-primary" id="tool-hash-btn">Compute canonical SHA-256</button></div>
-          <p class="relay-item-note r-mono" id="tool-hash-output" style="margin-top:10px;overflow-wrap:anywhere" hidden></p>
+          <div class="relay-field"><label for="tool-hash-input">JSON Payload to hash</label><textarea
+              id="tool-hash-input" rows="3" spellcheck="false">{"name":"Maya","message":"Hello"}</textarea></div>
+          <div class="relay-actions"><button type="button" class="relay-btn relay-btn-sm relay-btn-primary"
+              id="tool-hash-btn">Compute canonical SHA-256</button></div>
+          <p class="relay-item-note r-mono" id="tool-hash-output" style="margin-top:10px;overflow-wrap:anywhere" hidden>
+          </p>
+        </article>
+      </section>
+
+      <!-- AI ASSISTANT (RELAY INTELLIGENCE) -->
+      <section class="relay-panel" id="panel-ai" role="tabpanel" aria-labelledby="tab-ai" hidden>
+        <div class="relay-panel-header">
+          <div><span class="relay-kicker">On-device first · Optional opt-in cloud</span>
+            <h1>Relay Intelligence</h1>
+          </div>
+          <span class="relay-badge relay-badge-success" id="ai-mode-badge">Local Engine (Offline)</span>
+        </div>
+
+        <article class="relay-card relay-card-accent">
+          <div class="relay-card-head">
+            <div><span class="relay-kicker">Zero upload · Runs 100% in browser</span>
+              <h3>Smart Draft Analyzer &amp; Secret Leak Guard</h3>
+            </div>
+            <div class="relay-actions">
+              <button type="button" class="relay-btn relay-btn-sm" id="ai-load-demo-btn">Load Demo Form text</button>
+              <button type="button" class="relay-btn relay-btn-sm relay-btn-primary" id="ai-run-analyze">Analyze locally</button>
+            </div>
+          </div>
+          <p class="r-small r-muted">Generates summary bullets, suggested title &amp; tags, priority prediction, action
+            items, readability score, and scans for accidental API keys, tokens, or passwords — <strong>nothing leaves
+              your device</strong>.</p>
+          <div class="relay-field" style="margin-top:10px">
+            <label for="ai-input-text">Text to analyze</label>
+            <textarea id="ai-input-text" rows="5"
+              placeholder="Paste any draft, incident report, or offline note to summarize, tag, prioritize, and scan for secrets…"></textarea>
+          </div>
+          <div class="relay-actions">
+            <button type="button" class="relay-btn relay-btn-sm" id="ai-apply-demo-btn" disabled>Apply suggested title
+              &amp; priority to Demo Form</button>
+          </div>
+          <div id="ai-analysis-results" hidden></div>
+        </article>
+
+        <article class="relay-card">
+          <div class="relay-card-head">
+            <div><span class="relay-kicker">Queue diagnostics</span>
+              <h3>Failure Triage Copilot</h3>
+            </div>
+            <button type="button" class="relay-btn relay-btn-sm" id="ai-triage-refresh">Triage latest issue</button>
+          </div>
+          <p class="r-small r-muted">Explains <code>STATUS_UNKNOWN</code>, <code>409</code> conflicts, <code>429</code>
+            rate limits, and <code>5xx</code> errors in plain English with an exact recovery checklist.</p>
+          <div id="ai-triage-result" class="relay-item-note" style="margin-top:10px">No failed or unknown submissions
+            right now — run a preset in Network Simulator to test triage.</div>
+        </article>
+
+        <article class="relay-card">
+          <div class="relay-card-head">
+            <div><span class="relay-kicker">Opt-in Q&amp;A</span>
+              <h3>Ask Relay AI</h3>
+            </div>
+            <label class="r-small" style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox"
+                id="ai-cloud-optin"> Use cloud AI if configured</label>
+          </div>
+          <p class="r-small r-muted">Off by default (local offline engine). When opted in, only your question and
+            anonymous counts are sent to <code>/api/relay/ai</code> — never draft contents.</p>
+          <div class="r-chat-log" id="ai-chat-log" aria-live="polite" style="margin-block:12px">
+            <div class="r-chat-msg r-chat-ai">Ask me about idempotency keys, <code>STATUS_UNKNOWN</code>, retry backoff,
+              AES-GCM encryption, Bad-Network Mode, CLI, or OpenAPI setup.</div>
+          </div>
+          <form id="ai-chat-form" class="relay-toolbar" novalidate>
+            <input type="text" id="ai-chat-input" placeholder="e.g. What happens on a request timeout?"
+              aria-label="Ask Relay AI"
+              style="flex:1 1 220px;min-height:40px;padding:0 12px;border-radius:var(--r-radius-sm);border:1px solid var(--r-border-strong);background:var(--r-bg);color:var(--r-ink)">
+            <button type="submit" class="relay-btn relay-btn-primary">Ask AI</button>
+          </form>
         </article>
       </section>
     </div>
@@ -390,12 +646,14 @@ const result = await relay.submit({
 
   <div class="r-cmd-backdrop" id="cmd-palette" hidden role="dialog" aria-modal="true" aria-label="Command palette">
     <div class="r-cmd-dialog">
-      <input type="text" class="r-cmd-input" id="cmd-input" placeholder="Type a command or jump to a section…" aria-label="Filter commands">
+      <input type="text" class="r-cmd-input" id="cmd-input" placeholder="Type a command or jump to a section…"
+        aria-label="Filter commands">
       <div class="r-cmd-list" id="cmd-list"></div>
     </div>
   </div>
 
-  <div class="relay-modal-backdrop" id="confirm-modal" hidden role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+  <div class="relay-modal-backdrop" id="confirm-modal" hidden role="dialog" aria-modal="true"
+    aria-labelledby="confirm-title">
     <div class="relay-modal">
       <h2 id="confirm-title">Confirm action</h2>
       <p id="confirm-body">This cannot be undone.</p>
@@ -410,7 +668,8 @@ const result = await relay.submit({
 
   <footer class="r-footer">
     <div class="r-wrap r-footer-row">
-      <span><strong>Cellar Relay</strong> — Standalone offline-first software · Built by <a href="https://cellar-csv.vercel.app/">Cellar Studio</a></span>
+      <span><strong>Cellar Relay</strong> — Standalone offline-first software · Built by <a
+          href="https://cellar-csv.vercel.app/">Cellar Studio</a></span>
       <div class="r-footer-links">
         <a href="./relay.html">Overview</a>
         <a href="https://github.com/suryandugy-glitch/Cellar-Relay">Source (GitHub)</a>
@@ -420,4 +679,5 @@ const result = await relay.submit({
     </div>
   </footer>
 </body>
+
 </html>

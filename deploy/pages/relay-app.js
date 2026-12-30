@@ -11,6 +11,9 @@ import {
   isValidIdempotencyKey,
   encryptText,
   decryptText,
+  analyzeDraft,
+  triageSubmissionFailure,
+  answerLocalQuestion,
 } from './relay/relay-client.js';
 
 const relay = new CellarRelay({
@@ -105,7 +108,7 @@ el('confirm-modal')?.addEventListener('click', event => {
 });
 
 // Tab routing (hash-synced so links like #recovery and #sdk work directly)
-const TABS = ['overview', 'drafts', 'queue', 'recovery', 'simulator', 'settings', 'sdk'];
+const TABS = ['overview', 'drafts', 'queue', 'recovery', 'simulator', 'settings', 'sdk', 'ai'];
 function activateTab(name, updateHash = true) {
   const target = TABS.includes(name) ? name : 'overview';
   document.querySelectorAll('.relay-nav-tab').forEach(btn => {
@@ -122,6 +125,7 @@ function activateTab(name, updateHash = true) {
   if (target === 'drafts') renderDrafts();
   if (target === 'queue') renderQueue();
   if (target === 'recovery') renderRecovery();
+  if (target === 'ai') renderLatestTriage();
 }
 
 document.querySelectorAll('.relay-nav-tab').forEach(btn => {
@@ -965,6 +969,8 @@ async function init() {
     { label: 'Go to Network Simulator', hint: 'Alt+5', run: () => activateTab('simulator') },
     { label: 'Go to Settings', hint: 'Alt+6', run: () => activateTab('settings') },
     { label: 'Go to Developer SDK', hint: 'Alt+7', run: () => activateTab('sdk') },
+    { label: 'Go to AI Assistant (Relay Intelligence)', hint: 'Alt+8', run: () => activateTab('ai') },
+    { label: 'Analyze Demo Form with local AI', hint: 'AI', run: () => { activateTab('ai'); el('ai-load-demo-btn')?.click(); el('ai-run-analyze')?.click(); } },
     { label: 'Probe network health now', hint: 'Action', run: () => relay.network.probe('command-palette').then(() => showToast('Network probe completed.')) },
     { label: 'Flush safe queue', hint: 'Action', run: () => relay.flushQueue().then(r => { refreshAll(); showToast(`Processed ${r.length} eligible item(s).`); }) },
     { label: 'Toggle Bad-Network Mode', hint: 'Toggle', run: () => toggleBadNet(!relay.settings.badNetworkMode) },
@@ -1157,7 +1163,7 @@ async function init() {
       });
       return;
     }
-    if (event.altKey && /^[1-7]$/.test(event.key)) {
+    if (event.altKey && /^[1-8]$/.test(event.key)) {
       const tabName = TABS[Number(event.key) - 1];
       if (tabName) {
         event.preventDefault();
@@ -1167,6 +1173,127 @@ async function init() {
   });
 
   // Initial hash route & render
+  // --- Relay Intelligence (Local AI + Opt-in Cloud Copilot) ---
+  let lastAnalysis = null;
+
+  function renderAnalysis(result) {
+    lastAnalysis = result;
+    const box = el('ai-analysis-results');
+    if (!box) return;
+    el('ai-apply-demo-btn').disabled = false;
+    const leakClass = result.leaks.safe ? 'r-ai-leak-ok' : 'r-ai-leak-warn';
+    const leakHtml = result.leaks.findings.length
+      ? `<ul>${result.leaks.findings.map(f => `<li><strong>[${escapeText(f.severity.toUpperCase())}]</strong> ${escapeText(f.label)} × ${f.count}</li>`).join('')}</ul>`
+      : '<p class="r-small" style="margin:0">No API keys, private keys, bearer tokens, card numbers, or inline passwords detected.</p>';
+    box.innerHTML = `
+      <div class="r-ai-grid">
+        <div class="r-ai-block">
+          <h4>Suggested Title &amp; Tags</h4>
+          <p style="margin:0 0 8px;font-weight:700">${escapeText(result.suggestedTitle)}</p>
+          <div style="display:flex;flex-wrap:wrap;gap:6px">
+            ${result.tags.length ? result.tags.map(t => `<span class="r-tag">#${escapeText(t)}</span>`).join('') : '<span class="r-small r-muted">No strong topic tags matched</span>'}
+          </div>
+        </div>
+        <div class="r-ai-block">
+          <h4>Priority Prediction &amp; Readability</h4>
+          <p style="margin:0 0 6px"><span class="relay-badge ${result.priority.priority === 'high' ? 'relay-badge-danger' : result.priority.priority === 'low' ? 'relay-badge-info' : 'relay-badge-success'}">${escapeText(result.priority.priority.toUpperCase())}</span> <span class="r-score-pill">Clarity ${result.readability.score}/100</span></p>
+          <p class="r-small r-muted" style="margin:0">Signals: ${escapeText(result.priority.reasons.join(', '))} · ${result.readability.words} words · ${result.readability.readingMinutes} min read</p>
+        </div>
+        <div class="r-ai-block">
+          <h4>Extractive Summary</h4>
+          ${result.summary.length ? `<ul>${result.summary.map(s => `<li>${escapeText(s)}</li>`).join('')}</ul>` : '<p class="r-small r-muted" style="margin:0">Add a bit more text for a summary.</p>'}
+        </div>
+        <div class="r-ai-block">
+          <h4>Action Items &amp; Writing Tips</h4>
+          <ul>
+            ${result.actionItems.map(a => `<li>☐ ${escapeText(a)}</li>`).join('')}
+            ${result.readability.tips.map(t => `<li class="r-muted">${escapeText(t)}</li>`).join('')}
+          </ul>
+        </div>
+        <div class="r-ai-block ${leakClass}" style="grid-column:1 / -1">
+          <h4>Secret &amp; PII Leak Guard (values never displayed or logged)</h4>
+          ${leakHtml}
+        </div>
+      </div>`;
+    box.hidden = false;
+  }
+
+  async function renderLatestTriage() {
+    const out = el('ai-triage-result');
+    if (!out) return;
+    const items = await relay.queue.getAll();
+    const issue = items.find(i => [SUBMISSION_STATES.STATUS_UNKNOWN, SUBMISSION_STATES.FAILED, SUBMISSION_STATES.RETRY_WAIT].includes(i.status));
+    if (!issue) {
+      out.innerHTML = 'No failed or unknown submissions right now — run a preset in Network Simulator to test triage.';
+      return;
+    }
+    const report = triageSubmissionFailure(issue);
+    out.innerHTML = `
+      <strong>${escapeText(report.headline)}</strong>
+      <div class="r-small r-muted" style="margin:4px 0 8px">Op: <code>${escapeText(issue.operationId)}</code> · ${escapeText(report.cause)}</div>
+      <ul style="margin:0;padding-left:18px;display:grid;gap:4px">${report.steps.map(s => `<li>${escapeText(s)}</li>`).join('')}</ul>`;
+  }
+
+  el('de-ai-analyze')?.addEventListener('click', () => {
+    const text = el('de-content').value.trim();
+    if (!text) { showToast('Add text to the draft first.'); return; }
+    el('ai-input-text').value = text;
+    activateTab('ai');
+    renderAnalysis(analyzeDraft(text));
+    showToast('Analyzed locally on device (zero upload).');
+  });
+  el('ai-load-demo-btn')?.addEventListener('click', () => {
+    const combined = [el('df-subject').value, el('df-message').value].filter(Boolean).join('\n\n');
+    el('ai-input-text').value = combined;
+    if (!combined) showToast('Demo Form is empty — fill a sample first.');
+  });
+  el('ai-run-analyze')?.addEventListener('click', () => {
+    const text = el('ai-input-text').value.trim();
+    if (!text) { showToast('Paste or load text to analyze.'); return; }
+    renderAnalysis(analyzeDraft(text));
+  });
+  el('ai-apply-demo-btn')?.addEventListener('click', () => {
+    if (!lastAnalysis) return;
+    if (lastAnalysis.suggestedTitle) el('df-subject').value = lastAnalysis.suggestedTitle;
+    if (el('df-priority')) el('df-priority').value = lastAnalysis.priority.priority;
+    showToast(`Applied title & ${lastAnalysis.priority.priority.toUpperCase()} priority to Demo Form.`);
+    activateTab('overview');
+  });
+  el('ai-triage-refresh')?.addEventListener('click', renderLatestTriage);
+
+  el('ai-chat-form')?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const input = el('ai-chat-input');
+    const q = input.value.trim();
+    if (!q) return;
+    input.value = '';
+    const log = el('ai-chat-log');
+    log.insertAdjacentHTML('beforeend', `<div class="r-chat-msg r-chat-user">${escapeText(q)}</div>`);
+    const badge = el('ai-mode-badge');
+    const useCloud = el('ai-cloud-optin')?.checked;
+    const stats = await relay.queue.getStats();
+    const drafts = await relay.drafts.getDrafts();
+    const context = { networkStatus: relay.network.getSnapshot().status, draftCount: drafts.length, queueCount: stats.total };
+
+    let replyObj = answerLocalQuestion(q, context);
+    if (useCloud) {
+      try {
+        const res = await fetch('/api/relay/ai', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ question: q, context }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          replyObj = { mode: data.mode, reply: data.reply };
+        }
+      } catch { /* stay local */ }
+    }
+    badge.textContent = replyObj.mode === 'cloud' ? 'Cloud AI (Opt-in)' : 'Local Engine (Offline)';
+    log.insertAdjacentHTML('beforeend', `<div class="r-chat-msg r-chat-ai">${escapeText(replyObj.reply)}</div>`);
+    log.scrollTop = log.scrollHeight;
+  });
+
   const initialHash = window.location.hash.slice(1);
   if (initialHash) activateTab(initialHash, false);
   await refreshAll();

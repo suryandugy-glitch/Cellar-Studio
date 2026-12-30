@@ -32,6 +32,18 @@ export { calculateBackoffMs, parseRetryAfterMs, classifyOutcome } from './retry-
 export { IndexedDBAdapter, MemoryStorageAdapter, RelayStorageError } from './indexeddb-adapter.js';
 export { DRAFT_TEMPLATES } from './draft-manager.js';
 export { isVaultSupported, encryptText, decryptText } from './crypto-vault.js';
+export {
+  analyzeDraft,
+  summarizeDraft,
+  suggestTitle,
+  suggestTags,
+  classifyPriority,
+  extractActionItems,
+  scanSensitiveLeaks,
+  analyzeReadability,
+  triageSubmissionFailure,
+  answerLocalQuestion,
+} from './relay-ai.js';
 
 const SETTINGS_RECORD_ID = 'relay-settings';
 
