@@ -46,6 +46,7 @@ export class NetworkMonitor {
     this.listeners = new Set();
     this.timerId = null;
     this.probing = false;
+    this._activeProbePromise = null;
     this.started = false;
     this.badNetworkMode = false;
     this.simulatedState = null;
@@ -212,7 +213,8 @@ export class NetworkMonitor {
   }
 
   async probe(source = 'manual') {
-    if (this.probing || !this.fetchImpl) return this.getSnapshot();
+    if (this._activeProbePromise) return this._activeProbePromise;
+    if (!this.fetchImpl) return this.getSnapshot();
     if (typeof globalThis.navigator?.onLine === 'boolean' && !globalThis.navigator.onLine) {
       this._recordProbe({ ok: false, latencyMs: null, source, note: 'navigator.onLine is false' });
       this._setState(NETWORK_STATES.OFFLINE, source);
@@ -220,6 +222,14 @@ export class NetworkMonitor {
     }
 
     this.probing = true;
+    this._activeProbePromise = this._runProbe(source).finally(() => {
+      this.probing = false;
+      this._activeProbePromise = null;
+    });
+    return this._activeProbePromise;
+  }
+
+  async _runProbe(source) {
     const prevState = this.state;
     const startedAt = typeof performance?.now === 'function' ? performance.now() : Date.now();
     const controller = new AbortController();
@@ -243,7 +253,6 @@ export class NetworkMonitor {
           const data = await response.json();
           if (data?.persistence) this.lastPersistence = data.persistence;
         } catch {
-          // Probe responded with non-JSON 2xx (e.g., static server during local preview)
           this.lastPersistence = 'unavailable';
         }
         this._recordProbe({ ok: true, status: response.status, latencyMs, source });
@@ -269,7 +278,6 @@ export class NetworkMonitor {
       this._setState(this._computeStateFromHistory(false, this.lastLatencyMs), timedOut ? 'probe-timeout' : 'probe-error');
     } finally {
       clearTimeout(timeoutId);
-      this.probing = false;
     }
 
     return this.getSnapshot();

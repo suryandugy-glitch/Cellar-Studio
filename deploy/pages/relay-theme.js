@@ -44,6 +44,28 @@
         menuBtn.setAttribute('aria-expanded', String(open));
       });
     }
+    // Lightweight scroll-reveal (respects prefers-reduced-motion & Bad-Network Mode)
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const bnm = root.getAttribute('data-relay-bad-network') === 'true';
+    if (!reduce && !bnm && 'IntersectionObserver' in window) {
+      const targets = document.querySelectorAll('.r-section .relay-card, .r-section .relay-step');
+      const io = new IntersectionObserver(entries => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('r-reveal-in');
+            entry.target.classList.remove('r-reveal-pending');
+            io.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.08, rootMargin: '0px 0px -24px 0px' });
+      targets.forEach(el => {
+        const rect = el.getBoundingClientRect();
+        if (rect.top > window.innerHeight * 0.95) {
+          el.classList.add('r-reveal', 'r-reveal-pending');
+          io.observe(el);
+        }
+      });
+    }
   };
 
   if (document.readyState === 'loading') {

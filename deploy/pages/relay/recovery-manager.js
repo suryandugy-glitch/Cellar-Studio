@@ -25,6 +25,8 @@ export class RecoveryManager {
         id: draft.id,
         formId: draft.formId,
         title: draft.title || `Draft (${draft.formId})`,
+        pinned: Boolean(draft.pinned),
+        tags: Array.isArray(draft.tags) ? draft.tags : [],
         status: SUBMISSION_STATES.DRAFT,
         statusLabel: STATE_META[SUBMISSION_STATES.DRAFT].label,
         tone: STATE_META[SUBMISSION_STATES.DRAFT].tone,
@@ -74,7 +76,7 @@ export class RecoveryManager {
     const term = String(query || '').trim().toLowerCase();
     const searched = term
       ? filtered.filter(entry =>
-          [entry.title, entry.formId, entry.preview, entry.id, entry.idempotencyKey, entry.statusLabel, entry.lastError]
+          [entry.title, entry.formId, entry.preview, entry.id, entry.idempotencyKey, entry.statusLabel, entry.lastError, ...(entry.tags || [])]
             .filter(Boolean)
             .some(value => String(value).toLowerCase().includes(term))
         )

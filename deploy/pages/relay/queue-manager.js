@@ -493,6 +493,9 @@ export class QueueManager {
       if (!response.ok) return { found: false, status: response.status, record };
       const data = await response.json();
       if (data?.found && data.receipt) {
+        if (record.status === SUBMISSION_STATES.DELIVERED) {
+          return { found: true, alreadyDelivered: true, record, receipt: data.receipt };
+        }
         if (canTransition(record.status, SUBMISSION_STATES.DELIVERED)) {
           const normalizedReceipt = {
             ...data.receipt,
@@ -511,6 +514,7 @@ export class QueueManager {
           this._emit({ type: 'delivered', record: updated, receipt: updated.receipt });
           return { found: true, record: updated, receipt: updated.receipt };
         }
+        return { found: true, record, receipt: data.receipt };
       }
       return { found: false, data, record };
     } catch (error) {

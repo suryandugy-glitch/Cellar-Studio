@@ -180,6 +180,9 @@ export declare class CellarRelay {
   requestPersistentStorage(): Promise<boolean>;
   importBackupJSON(rawJson: string | Record<string, unknown>, options?: { overwrite?: boolean }): Promise<{ imported: number; skipped: number }>;
   clearCompletedQueue(): Promise<number>;
+  createDraftFromTemplate(templateId: string): Promise<DraftRecord>;
+  toggleDraftPin(draftId: string): Promise<DraftRecord | null>;
+  exportDiagnostics(): Promise<string>;
   destroy(): void;
 }
 

@@ -1,4 +1,4 @@
-import { CellarRelay, SIMULATION_PRESETS, STATE_META, SUBMISSION_STATES, calculateBackoffMs } from './relay/relay-client.js';
+import { CellarRelay, SIMULATION_PRESETS, STATE_META, SUBMISSION_STATES, DRAFT_TEMPLATES, calculateBackoffMs } from './relay/relay-client.js';
 
 const relay = new CellarRelay({
   applicationId: 'cellar-relay-web',
@@ -190,6 +190,8 @@ function renderNetworkUI(snapshot) {
   el('ov-success-rate').textContent = `Success: ${snapshot.stats?.successRate !== null && snapshot.stats?.successRate !== undefined ? `${snapshot.stats.successRate}%` : '—'}`;
   el('ov-checked').textContent = `Last check: ${snapshot.lastCheckedAt ? formatClock(snapshot.lastCheckedAt) : '—'}`;
   el('ov-browser-online').textContent = `Browser flag: ${snapshot.browserOnline ? 'online' : 'offline'}`;
+  const ovSig = el('ov-signal-wrap');
+  if (ovSig) ovSig.setAttribute('data-flow-state', snapshot.status);
 
   const spark = el('ov-sparkline');
   if (spark) {
@@ -251,10 +253,14 @@ async function renderDrafts() {
   container.innerHTML = drafts.map(draft => {
     const preview = Object.values(draft.fields || {}).filter(Boolean).join(' · ').slice(0, 180) || '(empty draft)';
     return `
-      <article class="relay-item">
+      <article class="relay-item" data-pinned="${Boolean(draft.pinned)}">
         <div class="relay-item-top">
-          <h3 class="relay-item-title">${escapeText(draft.title)}</h3>
-          <span class="relay-badge">Draft</span>
+          <h3 class="relay-item-title">${draft.pinned ? '★ ' : ''}${escapeText(draft.title)}</h3>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+            ${(draft.tags || []).map(tag => `<span class="r-tag">#${escapeText(tag)}</span>`).join('')}
+            ${draft.pinned ? '<span class="relay-badge relay-badge-warning">Pinned</span>' : ''}
+            <span class="relay-badge">Draft</span>
+          </div>
         </div>
         <div class="relay-item-meta">
           <span>Form: ${escapeText(draft.formId)}</span>
@@ -265,6 +271,7 @@ async function renderDrafts() {
         <p class="relay-item-preview">${escapeText(preview)}</p>
         <div class="relay-actions">
           <button type="button" class="relay-btn relay-btn-sm relay-btn-primary" data-draft-edit="${escapeText(draft.id)}">Edit</button>
+          <button type="button" class="relay-btn relay-btn-sm" data-draft-pin="${escapeText(draft.id)}">${draft.pinned ? 'Unpin' : 'Pin'}</button>
           <button type="button" class="relay-btn relay-btn-sm" data-draft-restore="${escapeText(draft.id)}">Restore to demo</button>
           ${Array.isArray(draft.versions) && draft.versions.length ? `<button type="button" class="relay-btn relay-btn-sm" data-draft-undo="${escapeText(draft.id)}">Revert previous</button>` : ''}
           <button type="button" class="relay-btn relay-btn-sm" data-draft-txt="${escapeText(draft.id)}">Export TXT</button>
@@ -276,6 +283,13 @@ async function renderDrafts() {
 
   container.querySelectorAll('[data-draft-edit]').forEach(btn => {
     btn.addEventListener('click', () => openDraftEditor(btn.dataset.draftEdit));
+  });
+  container.querySelectorAll('[data-draft-pin]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const updated = await relay.toggleDraftPin(btn.dataset.draftPin);
+      await refreshAll();
+      showToast(updated?.pinned ? 'Draft pinned to top.' : 'Draft unpinned.');
+    });
   });
   container.querySelectorAll('[data-draft-restore]').forEach(btn => {
     btn.addEventListener('click', () => restoreDraftToDemo(btn.dataset.draftRestore));
@@ -753,6 +767,29 @@ async function init() {
     }
   });
 
+  // Draft templates quick-bar
+  const tplBar = el('draft-template-bar');
+  if (tplBar) {
+    tplBar.insertAdjacentHTML('beforeend', DRAFT_TEMPLATES.map(t =>
+      `<button type="button" class="relay-btn relay-btn-sm" data-tpl="${escapeText(t.id)}">${escapeText(t.label)}</button>`
+    ).join(''));
+    tplBar.querySelectorAll('[data-tpl]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const created = await relay.createDraftFromTemplate(btn.dataset.tpl);
+        await refreshAll();
+        openDraftEditor(created.id);
+        showToast(`Created draft from template: ${created.title}`);
+      });
+    });
+  }
+
+  // Export privacy-safe diagnostics JSON
+  el('export-diagnostics-btn')?.addEventListener('click', async () => {
+    const json = await relay.exportDiagnostics();
+    downloadFile('cellar-relay-diagnostics.json', json, 'application/json');
+    showToast('Diagnostics JSON exported (metadata only, zero draft text).');
+  });
+
   // Persistent storage request
   el('request-persist-btn')?.addEventListener('click', async () => {
     const granted = await relay.requestPersistentStorage();
@@ -879,7 +916,37 @@ async function init() {
       skipDuplicateGuard: true,
     });
     el('sim-status-box').textContent = `Conflict test result: ${res.record.status} — ${res.record.lastError}`;
+    const diffBox = el('sim-diff-box');
+    if (diffBox) {
+      const keys = new Set([...Object.keys(lastSimBundle.payload), ...Object.keys(alteredPayload)]);
+      diffBox.innerHTML = Array.from(keys).map(k => {
+        const a = String(lastSimBundle.payload[k] ?? '');
+        const b = String(alteredPayload[k] ?? '');
+        return a === b
+          ? `<div class="r-diff-same">  ${escapeText(k)}: ${escapeText(a)}</div>`
+          : `<div class="r-diff-changed">− ${escapeText(k)}: ${escapeText(a)}</div><div class="r-diff-changed">+ ${escapeText(k)}: ${escapeText(b)}</div>`;
+      }).join('');
+      diffBox.hidden = false;
+    }
     await refreshAll();
+  });
+  el('sim-batch-btn')?.addEventListener('click', async () => {
+    const priorities = ['low', 'normal', 'high', 'low', 'high'];
+    for (let i = 0; i < priorities.length; i++) {
+      await relay.queue.enqueue({
+        formId: 'stress-batch',
+        priority: priorities[i],
+        safeToRetry: true,
+        payload: {
+          name: 'Stress Batch',
+          subject: `Batch #${i + 1} (${priorities[i].toUpperCase()})`,
+          message: `Queued stress test item #${i + 1} to verify priority ordering.`,
+        },
+        skipDuplicateGuard: true,
+      });
+    }
+    await refreshAll();
+    showToast('Enqueued 5 mixed-priority items. Click Retry eligible items on Queue or Flush safe queue.');
   });
   el('sim-clear-log').addEventListener('click', () => {
     relay.simulator.logs = [];

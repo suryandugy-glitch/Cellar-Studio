@@ -905,11 +905,103 @@ html {
   content: '';
   position: absolute;
   inset: -40px -10% auto;
-  height: 420px;
+  height: 440px;
   pointer-events: none;
-  background: radial-gradient(ellipse 55% 60% at 72% 40%, color-mix(in srgb, var(--r-emerald) 14%, transparent), transparent 70%),
-              radial-gradient(ellipse 40% 50% at 24% 25%, color-mix(in srgb, var(--r-cyan) 10%, transparent), transparent 70%);
+  background:
+    radial-gradient(ellipse 55% 60% at 72% 40%, color-mix(in srgb, var(--r-emerald) 16%, transparent), transparent 70%),
+    radial-gradient(ellipse 40% 50% at 24% 25%, color-mix(in srgb, var(--r-cyan) 12%, transparent), transparent 70%),
+    linear-gradient(to right, color-mix(in srgb, var(--r-border) 35%, transparent) 1px, transparent 1px) 0 0 / 48px 48px,
+    linear-gradient(to bottom, color-mix(in srgb, var(--r-border) 35%, transparent) 1px, transparent 1px) 0 0 / 48px 48px;
+  mask-image: linear-gradient(to bottom, #000 55%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent 100%);
   z-index: -1;
+}
+
+/* Live Signal Flow Diagram */
+.r-signal-wrap {
+  margin-top: 22px;
+  padding: 14px 16px;
+  border-radius: var(--r-radius);
+  border: 1px solid var(--r-border);
+  background: color-mix(in srgb, var(--r-surface) 88%, transparent);
+}
+.r-signal-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.r-signal-track { stroke: var(--r-border-strong); stroke-width: 3; fill: none; }
+.r-signal-flow {
+  stroke: var(--r-emerald);
+  stroke-width: 3;
+  fill: none;
+  stroke-dasharray: 8 10;
+  stroke-linecap: round;
+}
+.r-signal-wrap[data-flow-state="offline"] .r-signal-flow { stroke: var(--r-rose); stroke-dasharray: 3 10; }
+.r-signal-wrap[data-flow-state="unstable"] .r-signal-flow,
+.r-signal-wrap[data-flow-state="slow"] .r-signal-flow { stroke: var(--r-amber); }
+.r-signal-wrap[data-flow-state="reconnecting"] .r-signal-flow { stroke: var(--r-cyan); }
+.r-signal-node { fill: var(--r-surface-2); stroke: var(--r-border-strong); stroke-width: 2; }
+.r-signal-label { font: 700 10px var(--r-mono); fill: var(--r-muted); text-anchor: middle; }
+
+/* Template bar & pinned items */
+.r-template-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  align-items: center;
+}
+.relay-item[data-pinned="true"] {
+  border-color: color-mix(in srgb, var(--r-amber) 55%, var(--r-border));
+}
+.r-tag {
+  font: 600 0.68rem/1 var(--r-mono);
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: var(--r-cyan-bg);
+  color: var(--r-cyan);
+  border: 1px solid color-mix(in srgb, var(--r-cyan) 30%, transparent);
+}
+.r-diff-box {
+  margin-top: 12px;
+  border: 1px solid var(--r-border);
+  border-radius: var(--r-radius-sm);
+  background: #060a12;
+  padding: 12px;
+  font: 500 0.78rem/1.55 var(--r-mono);
+  display: grid;
+  gap: 5px;
+}
+.r-diff-changed { color: #fb7185; }
+.r-diff-same { color: #94a3b8; }
+
+/* Scroll reveal helper (always visible if JS disabled or reduced motion) */
+.r-reveal { opacity: 1; transform: none; }
+.r-reveal.r-reveal-pending { opacity: 0; transform: translateY(14px); }
+.r-reveal.r-reveal-in {
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1), transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-relay-bad-network="true"]) .r-signal-flow {
+    animation: r-stream 1.4s linear infinite;
+  }
+  html:not([data-relay-bad-network="true"]) .r-signal-wrap[data-flow-state="offline"] .r-signal-flow {
+    animation-play-state: paused;
+  }
+  html:not([data-relay-bad-network="true"]) .r-signal-wrap[data-flow-state="slow"] .r-signal-flow {
+    animation-duration: 3.2s;
+  }
+  html:not([data-relay-bad-network="true"]) .r-signal-wrap[data-flow-state="reconnecting"] .r-signal-flow {
+    animation-duration: 0.9s;
+  }
+  @keyframes r-stream {
+    from { stroke-dashoffset: 36; }
+    to { stroke-dashoffset: 0; }
+  }
 }
 
 .r-dot {

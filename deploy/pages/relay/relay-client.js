@@ -30,6 +30,7 @@ export { classifyField, isEligibleField, sanitizePayloadForLog } from './sensiti
 export { hashPayload, canonicalize, generateId, isValidIdempotencyKey } from './idempotency-manager.js';
 export { calculateBackoffMs, parseRetryAfterMs, classifyOutcome } from './retry-engine.js';
 export { IndexedDBAdapter, MemoryStorageAdapter, RelayStorageError } from './indexeddb-adapter.js';
+export { DRAFT_TEMPLATES } from './draft-manager.js';
 
 const SETTINGS_RECORD_ID = 'relay-settings';
 
@@ -255,6 +256,52 @@ export class CellarRelay {
   async clearCompletedQueue() {
     await this.init();
     return this.queue.clearCompleted();
+  }
+
+  async createDraftFromTemplate(templateId) {
+    await this.init();
+    return this.drafts.createFromTemplate(templateId);
+  }
+
+  async toggleDraftPin(draftId) {
+    await this.init();
+    return this.drafts.togglePin(draftId);
+  }
+
+  /**
+   * Privacy-safe diagnostics snapshot (NEVER includes draft text or payloads).
+   */
+  async exportDiagnostics() {
+    await this.init();
+    const [usage, stats, drafts] = await Promise.all([
+      this.storage.estimateUsage(),
+      this.queue.getStats(),
+      this.drafts.getDrafts(),
+    ]);
+    return JSON.stringify({
+      generatedAt: new Date().toISOString(),
+      product: 'Cellar Relay',
+      version: '1.0.0',
+      note: 'Privacy-safe diagnostics: contains metadata counts only, zero draft or payload contents.',
+      network: {
+        status: this.network.getSnapshot().status,
+        browserOnline: this.network.getSnapshot().browserOnline,
+        persistence: this.network.getSnapshot().persistence,
+        stats: this.network.getSnapshot().stats,
+      },
+      storage: {
+        kind: usage.kind,
+        usageBytes: usage.usage,
+        quotaBytes: usage.quota,
+        persistent: usage.persistent,
+      },
+      counts: {
+        drafts: drafts.length,
+        pinnedDrafts: drafts.filter(d => d.pinned).length,
+        queue: stats,
+      },
+      settings: { ...this.settings },
+    }, null, 2);
   }
 
   destroy() {

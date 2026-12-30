@@ -18,6 +18,49 @@ export const DEFAULT_DRAFT_OPTIONS = Object.freeze({
   maxVersions: 5,
 });
 
+export const DRAFT_TEMPLATES = Object.freeze([
+  {
+    id: 'incident-report',
+    label: 'Incident / Field Report',
+    formId: 'incident-report',
+    tags: ['ops', 'field'],
+    title: 'Field Incident Report',
+    fields: { body: '# Incident Report\n\n**Location:** \n**Time noticed:** \n**Impact:** \n\n## Details\nDescribe what happened while connectivity was unstable.\n\n## Next steps\n- ' },
+  },
+  {
+    id: 'bug-report',
+    label: 'Bug Report',
+    formId: 'bug-report',
+    tags: ['dev', 'bug'],
+    title: 'Bug Report Draft',
+    fields: { body: '# Bug Report\n\n## Steps to reproduce\n1. \n2. \n\n## Expected behavior\n\n## Actual behavior\n\n## Network conditions\n' },
+  },
+  {
+    id: 'support-ticket',
+    label: 'Support Ticket',
+    formId: 'support-ticket',
+    tags: ['support'],
+    title: 'Support Request',
+    fields: { body: '# Support Request\n\n**Account / Reference (no passwords!):** \n**Urgency:** Normal\n\n## Message\n' },
+  },
+  {
+    id: 'study-notes',
+    label: 'Study Notes / Essay',
+    formId: 'study-notes',
+    tags: ['study', 'notes'],
+    title: 'Offline Study Notes',
+    fields: { body: '# Topic Title\n\n## Key takeaways\n- \n\n## Open questions\n- ' },
+  },
+  {
+    id: 'standup-update',
+    label: 'Daily Standup',
+    formId: 'standup',
+    tags: ['team'],
+    title: 'Daily Standup Update',
+    fields: { body: '# Daily Update\n\n**Done yesterday:** \n**Doing today:** \n**Blockers:** None\n' },
+  },
+]);
+
 export class DraftManager {
   constructor(storage, options = {}) {
     this.storage = storage;
@@ -83,7 +126,7 @@ export class DraftManager {
     return `Draft (${formId})`;
   }
 
-  async saveDraft({ formId, draftId = null, fields, title = '', sourceUrl = '', explicit = false }) {
+  async saveDraft({ formId, draftId = null, fields, title = '', sourceUrl = '', explicit = false, pinned = undefined, tags = undefined }) {
     const safeFormId = String(formId || 'default');
     const cleanFields = {};
     if (fields && typeof fields === 'object') {
@@ -121,6 +164,10 @@ export class DraftManager {
       createdAt: existing?.createdAt || now,
       updatedAt: now,
       savedExplicitly: Boolean(explicit || existing?.savedExplicitly),
+      pinned: pinned !== undefined ? Boolean(pinned) : Boolean(existing?.pinned),
+      tags: Array.isArray(tags)
+        ? tags.map(t => String(t).trim().toLowerCase().slice(0, 24)).filter(Boolean).slice(0, 6)
+        : (Array.isArray(existing?.tags) ? existing.tags : []),
       versions: nextVersions,
     };
 
@@ -143,10 +190,39 @@ export class DraftManager {
     return this.storage.get(STORES.drafts, id);
   }
 
+  async createFromTemplate(templateId) {
+    const tpl = DRAFT_TEMPLATES.find(t => t.id === templateId);
+    if (!tpl) throw new Error(`Unknown template: ${templateId}`);
+    return this.saveDraft({
+      formId: tpl.formId,
+      draftId: generateId('draft'),
+      title: tpl.title,
+      fields: structuredClone(tpl.fields),
+      tags: [...tpl.tags],
+      explicit: true,
+    });
+  }
+
+  async togglePin(id) {
+    const existing = await this.getDraft(id);
+    if (!existing) return null;
+    return this.saveDraft({
+      formId: existing.formId,
+      draftId: existing.id,
+      title: existing.title,
+      fields: existing.fields,
+      pinned: !existing.pinned,
+      explicit: true,
+    });
+  }
+
   async getDrafts(formId = null) {
     const all = await this.storage.getAll(STORES.drafts);
     const filtered = formId ? all.filter(d => d.formId === formId) : all;
-    return filtered.sort((a, b) => Date.parse(b.updatedAt || 0) - Date.parse(a.updatedAt || 0));
+    return filtered.sort((a, b) => {
+      if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
+      return Date.parse(b.updatedAt || 0) - Date.parse(a.updatedAt || 0);
+    });
   }
 
   async deleteDraft(id) {

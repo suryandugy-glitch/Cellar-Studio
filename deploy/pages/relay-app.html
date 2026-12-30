@@ -27,7 +27,7 @@
       <a class="r-brand" href="./relay.html" aria-label="Cellar Relay overview">
         <img src="./relay-icon.svg" width="30" height="30" alt="">
         <span>Cellar Relay</span>
-        <span class="r-brand-tag">v0.4</span>
+        <span class="r-brand-tag">v1.0</span>
       </a>
       <nav class="r-nav" id="relay-nav" aria-label="Primary navigation">
         <a href="./relay.html">Overview</a>
@@ -98,6 +98,16 @@
               <span id="ov-browser-online">Browser flag: —</span>
             </div>
             <div class="r-sparkline" id="ov-sparkline" role="img" aria-label="Recent network probe latency bars"></div>
+            <div class="r-signal-wrap" id="ov-signal-wrap" data-flow-state="online" style="margin-top:12px">
+              <svg class="r-signal-svg" viewBox="0 0 560 56" role="img" aria-label="Live signal flow indicator">
+                <path class="r-signal-track" d="M56 28 H504"/>
+                <path class="r-signal-flow" d="M56 28 H504"/>
+                <rect class="r-signal-node" x="16" y="13" width="80" height="30" rx="8"/><text class="r-signal-label" x="56" y="32">DEVICE</text>
+                <rect class="r-signal-node" x="162" y="13" width="90" height="30" rx="8"/><text class="r-signal-label" x="207" y="32">INDEXEDDB</text>
+                <rect class="r-signal-node" x="318" y="13" width="84" height="30" rx="8"/><text class="r-signal-label" x="360" y="32">QUEUE</text>
+                <rect class="r-signal-node" x="464" y="13" width="80" height="30" rx="8"/><text class="r-signal-label" x="504" y="32">SERVER</text>
+              </svg>
+            </div>
           </article>
           <article class="relay-card relay-card-accent">
             <span class="relay-kicker">Resilience control</span>
@@ -174,6 +184,9 @@
             </div>
           </form>
         </article>
+        <div class="relay-card" style="padding:14px 16px">
+          <div class="r-template-bar" id="draft-template-bar"><span class="r-small r-muted" style="font-weight:700">Templates:</span></div>
+        </div>
         <div class="relay-list" id="drafts-list"></div>
       </section>
 
@@ -233,8 +246,10 @@
               <button type="button" class="relay-btn relay-btn-primary" id="sim-send-demo">Send demo payload</button>
               <button type="button" class="relay-btn" id="sim-replay-btn">Replay last key (200)</button>
               <button type="button" class="relay-btn relay-btn-danger" id="sim-conflict-btn">Conflict payload (409)</button>
+              <button type="button" class="relay-btn" id="sim-batch-btn">Stress batch (5 items)</button>
             </div>
             <p class="relay-item-note" id="sim-status-box" role="status" style="margin-top:13px">Select a preset above and click Send demo payload.</p>
+            <div class="r-diff-box" id="sim-diff-box" hidden aria-label="Payload conflict diff"></div>
           </article>
           <article class="relay-card">
             <div class="relay-card-head"><div><span class="relay-kicker">Trace</span><h3>Simulator Log</h3></div><button type="button" class="relay-btn relay-btn-sm" id="sim-clear-log">Clear log</button></div>
@@ -272,6 +287,7 @@
           <p class="r-small r-muted">Local browser storage can be cleared by the browser or OS and is not claimed to be encrypted at rest.</p>
           <div class="relay-actions" style="margin-top:12px">
             <button type="button" class="relay-btn" id="request-persist-btn">Request persistent storage</button>
+            <button type="button" class="relay-btn" id="export-diagnostics-btn">Export diagnostics JSON</button>
             <button type="button" class="relay-btn relay-btn-danger" id="delete-all-data-btn">Delete all local data</button>
           </div>
         </article>

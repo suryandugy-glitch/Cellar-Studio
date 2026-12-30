@@ -40,6 +40,18 @@ relay.onNetworkChange(snapshot => {
   if (!netPill || !netLabel) return;
   netPill.setAttribute('data-net-color', snapshot.color);
   netLabel.textContent = snapshot.simulated ? `${snapshot.label} (sim)` : snapshot.label;
+  const sigWrap = document.getElementById('landing-signal-wrap');
+  const sigCap = document.getElementById('landing-signal-caption');
+  if (sigWrap) sigWrap.setAttribute('data-flow-state', snapshot.status);
+  if (sigCap) {
+    sigCap.textContent = snapshot.status === 'offline'
+      ? 'OFFLINE · DRAFTS & QUEUE HELD LOCALLY'
+      : snapshot.status === 'reconnecting'
+        ? 'RECONNECTING · PREPARING SAFE FLUSH'
+        : snapshot.status === 'unstable' || snapshot.status === 'slow'
+          ? 'DEGRADED LINK · BACKOFF & RETRIES ARMED'
+          : 'LIVE CONTINUITY · IDEMPOTENT DISPATCH';
+  }
 });
 
 netPill?.addEventListener('click', () => {
