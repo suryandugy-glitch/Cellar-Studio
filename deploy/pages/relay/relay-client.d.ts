@@ -61,6 +61,30 @@ export interface DraftRecord {
   createdAt: string;
   updatedAt: string;
   savedExplicitly: boolean;
+  pinned?: boolean;
+  archived?: boolean;
+  tags?: string[];
+  versions?: Array<{ at: string; title: string; fields: Record<string, string> }>;
+}
+
+export interface DraftVersionDiff {
+  versionIndex: number;
+  versionAt: string | null;
+  versionTitle: string;
+  added: number;
+  removed: number;
+  unchanged: number;
+  lines: Array<{ type: 'added' | 'removed' | 'same'; text: string }>;
+}
+
+export interface WorkspaceStats {
+  totalDrafts: number;
+  pinnedDrafts: number;
+  totalVersions: number;
+  totalWords: number;
+  uniqueTags: number;
+  oldestDraftAt: string | null;
+  queue: Record<string, number>;
 }
 
 export interface SubmissionReceipt {
@@ -182,6 +206,27 @@ export declare class CellarRelay {
   clearCompletedQueue(): Promise<number>;
   createDraftFromTemplate(templateId: string): Promise<DraftRecord>;
   toggleDraftPin(draftId: string): Promise<DraftRecord | null>;
+  duplicateDraft(draftId: string): Promise<DraftRecord | null>;
+  updateDraftTags(draftId: string, tags: string[] | string): Promise<DraftRecord | null>;
+  getDraftTags(): Promise<string[]>;
+  filterDrafts(options?: { query?: string; tag?: string; pinnedOnly?: boolean; archivedOnly?: boolean; includeArchived?: boolean }): Promise<DraftRecord[]>;
+  getDraftVersionDiff(draftId: string, versionIndex?: number): Promise<DraftVersionDiff | null>;
+  exportEncryptedBackup(passphrase: string): Promise<string>;
+  importEncryptedBackup(rawJson: string | Record<string, unknown>, passphrase: string, options?: { overwrite?: boolean }): Promise<{ imported: number; skipped: number }>;
+  getWorkspaceStats(): Promise<WorkspaceStats>;
+  autoTagDraft(draftId: string): Promise<{ draft: DraftRecord; addedTags: string[] } | null>;
+  mergeDrafts(targetId: string, sourceIds: string[]): Promise<DraftRecord | null>;
+  bulkDeleteDrafts(ids: string[]): Promise<number>;
+  verifyAllUnknown(): Promise<{ checked: number; verified: number; results: Array<Record<string, unknown>> }>;
+  pruneStaleQueue(maxAgeDays?: number): Promise<number>;
+  archiveDraft(draftId: string, archived?: boolean): Promise<DraftRecord | null>;
+  unarchiveDraft(draftId: string): Promise<DraftRecord | null>;
+  findAndReplaceInDraft(draftId: string, search: string, replacement?: string, options?: { caseSensitive?: boolean; replaceAll?: boolean }): Promise<{ draft: DraftRecord; count: number } | null>;
+  importQueueJSON(rawJson: string | Record<string, unknown>, options?: { overwrite?: boolean }): Promise<{ imported: number; skipped: number }>;
+  exportQueueCurl(operationId: string): Promise<string | null>;
+  renameDraft(draftId: string, newTitle: string): Promise<DraftRecord | null>;
+  cleanupDraftWhitespace(draftId: string): Promise<{ draft: DraftRecord; changed: boolean } | null>;
+  getDraftStorageBreakdown(): Promise<{ totalDrafts: number; totalBytes: number; items: Array<{ id: string; title: string; formId: string; bytes: number; versions: number; archived: boolean }> }>;
   exportDiagnostics(): Promise<string>;
   destroy(): void;
 }

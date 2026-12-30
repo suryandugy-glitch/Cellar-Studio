@@ -29,6 +29,12 @@ const EXCLUDED_AUTOCOMPLETE_PREFIXES = [
 
 const SENSITIVE_NAME_PATTERN = /(^|[\s._:-])(pass(word|phrase|wd)?|pwd|otp|totp|2fa|mfa|pin|cvv|cvc|csc|card[-_ ]?(num|number|holder|exp)?|cc[-_ ]?(num|number|exp|csc)?|iban|routing|account[-_ ]?num(ber)?|ssn|sin|nin|tax[-_ ]?id|secret|token|auth[-_ ]?code|api[-_ ]?key|private[-_ ]?key|bearer|signature|captcha)($|[\s._:-])/i;
 
+function normalizeFieldHint(value) {
+  return String(value || '')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2');
+}
+
 export function classifyField(field) {
   if (!field) return { eligible: false, reason: 'missing-element' };
   const tag = String(field.tagName || '').toLowerCase();
@@ -62,7 +68,7 @@ export function classifyField(field) {
     field.placeholder,
   ].filter(Boolean).join(' ');
 
-  if (hints && SENSITIVE_NAME_PATTERN.test(hints)) {
+  if (hints && SENSITIVE_NAME_PATTERN.test(normalizeFieldHint(hints))) {
     return { eligible: false, reason: 'sensitive-field-name' };
   }
 
@@ -81,7 +87,7 @@ export function sanitizePayloadForLog(payload) {
   if (!payload || typeof payload !== 'object') return {};
   const result = {};
   for (const [key, value] of Object.entries(payload)) {
-    if (SENSITIVE_NAME_PATTERN.test(key)) {
+    if (SENSITIVE_NAME_PATTERN.test(normalizeFieldHint(key))) {
       result[key] = '[REDACTED]';
     } else if (typeof value === 'string') {
       result[key] = value.length > 0 ? `[${value.length} chars]` : '';

@@ -14,6 +14,7 @@ import {
   analyzeDraft,
   triageSubmissionFailure,
   answerLocalQuestion,
+  redactSensitiveText,
 } from './relay/relay-client.js';
 
 const relay = new CellarRelay({
@@ -35,6 +36,10 @@ const toastEl = el('relay-toast');
 let toastTimer = null;
 let currentFilter = 'all';
 let currentSearch = '';
+let currentDraftQuery = '';
+let currentDraftTag = '';
+let currentDraftPinnedOnly = false;
+let currentDraftArchivedOnly = false;
 let lastSimBundle = null;
 let pendingConfirmFn = null;
 
@@ -273,11 +278,59 @@ async function refreshCounts() {
   el('stat-attention').textContent = stats.failed + stats.unknown;
 }
 
+async function renderDraftTagChips() {
+  const chipsEl = el('drafts-tag-chips');
+  if (!chipsEl) return;
+  const tags = await relay.drafts.getAllTags();
+  const chips = [
+    `<button type="button" class="relay-chip" data-draft-filter-all aria-pressed="${!currentDraftTag && !currentDraftPinnedOnly && !currentDraftArchivedOnly}">Active</button>`,
+    `<button type="button" class="relay-chip" data-draft-filter-pinned aria-pressed="${currentDraftPinnedOnly}">★ Pinned</button>`,
+    `<button type="button" class="relay-chip" data-draft-filter-archived aria-pressed="${currentDraftArchivedOnly}">Archived</button>`,
+    ...tags.map(tag => `<button type="button" class="relay-chip" data-draft-tag="${escapeText(tag)}" aria-pressed="${currentDraftTag === tag}">#${escapeText(tag)}</button>`),
+  ];
+  chipsEl.innerHTML = chips.join('');
+  chipsEl.querySelector('[data-draft-filter-all]')?.addEventListener('click', () => {
+    currentDraftTag = '';
+    currentDraftPinnedOnly = false;
+    currentDraftArchivedOnly = false;
+    renderDrafts();
+  });
+  chipsEl.querySelector('[data-draft-filter-pinned]')?.addEventListener('click', () => {
+    currentDraftPinnedOnly = !currentDraftPinnedOnly;
+    if (currentDraftPinnedOnly) { currentDraftTag = ''; currentDraftArchivedOnly = false; }
+    renderDrafts();
+  });
+  chipsEl.querySelector('[data-draft-filter-archived]')?.addEventListener('click', () => {
+    currentDraftArchivedOnly = !currentDraftArchivedOnly;
+    if (currentDraftArchivedOnly) { currentDraftTag = ''; currentDraftPinnedOnly = false; }
+    renderDrafts();
+  });
+  chipsEl.querySelectorAll('[data-draft-tag]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      currentDraftTag = currentDraftTag === btn.dataset.draftTag ? '' : btn.dataset.draftTag;
+      currentDraftPinnedOnly = false;
+      currentDraftArchivedOnly = false;
+      renderDrafts();
+    });
+  });
+}
+
 async function renderDrafts() {
   const container = el('drafts-list');
-  const drafts = await relay.drafts.getDrafts();
+  await renderDraftTagChips();
+  const allDrafts = await relay.drafts.getDrafts();
+  const drafts = await relay.drafts.filterDrafts({
+    query: currentDraftQuery,
+    tag: currentDraftTag,
+    pinnedOnly: currentDraftPinnedOnly,
+    archivedOnly: currentDraftArchivedOnly,
+  });
+  if (!allDrafts.length) {
+    container.innerHTML = '<div class="relay-empty">No saved drafts yet. Type in the Demo Form on Overview or click <strong>New draft</strong>.</div>';
+    return;
+  }
   if (!drafts.length) {
-    container.innerHTML = '<div class="relay-empty">No saved drafts yet. Type in the Demo Form on Overview or click <strong>New standalone draft</strong>.</div>';
+    container.innerHTML = '<div class="relay-empty">No drafts match your current search or tag filter.</div>';
     return;
   }
   container.innerHTML = drafts.map(draft => {
@@ -302,9 +355,13 @@ async function renderDrafts() {
         <div class="relay-actions">
           <button type="button" class="relay-btn relay-btn-sm relay-btn-primary" data-draft-edit="${escapeText(draft.id)}">Edit</button>
           <button type="button" class="relay-btn relay-btn-sm" data-draft-pin="${escapeText(draft.id)}">${draft.pinned ? 'Unpin' : 'Pin'}</button>
+          <button type="button" class="relay-btn relay-btn-sm" data-draft-dup="${escapeText(draft.id)}">Duplicate</button>
+          <button type="button" class="relay-btn relay-btn-sm" data-draft-autotag="${escapeText(draft.id)}">Auto-tag</button>
           <button type="button" class="relay-btn relay-btn-sm" data-draft-restore="${escapeText(draft.id)}">Restore to demo</button>
           ${Array.isArray(draft.versions) && draft.versions.length ? `<button type="button" class="relay-btn relay-btn-sm" data-draft-undo="${escapeText(draft.id)}">Revert previous</button>` : ''}
+          <button type="button" class="relay-btn relay-btn-sm" data-draft-md="${escapeText(draft.id)}">Export MD</button>
           <button type="button" class="relay-btn relay-btn-sm" data-draft-txt="${escapeText(draft.id)}">Export TXT</button>
+          <button type="button" class="relay-btn relay-btn-sm" data-draft-archive="${escapeText(draft.id)}" data-archived="${Boolean(draft.archived)}">${draft.archived ? 'Unarchive' : 'Archive'}</button>
           <button type="button" class="relay-btn relay-btn-sm relay-btn-danger" data-draft-delete="${escapeText(draft.id)}">Delete</button>
         </div>
       </article>
@@ -319,6 +376,26 @@ async function renderDrafts() {
       const updated = await relay.toggleDraftPin(btn.dataset.draftPin);
       await refreshAll();
       showToast(updated?.pinned ? 'Draft pinned to top.' : 'Draft unpinned.');
+    });
+  });
+  container.querySelectorAll('[data-draft-dup]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const copy = await relay.duplicateDraft(btn.dataset.draftDup);
+      await refreshAll();
+      if (copy) showToast(`Duplicated draft as "${copy.title}".`);
+    });
+  });
+  container.querySelectorAll('[data-draft-autotag]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const res = await relay.autoTagDraft(btn.dataset.draftAutotag);
+      await refreshAll();
+      showToast(res?.addedTags?.length ? `Added tags: ${res.addedTags.map(t => '#' + t).join(' ')}` : 'No new tags detected locally.');
+    });
+  });
+  container.querySelectorAll('[data-draft-md]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const draft = await relay.drafts.getDraft(btn.dataset.draftMd);
+      if (draft) downloadFile(`relay-draft-${draft.id}.md`, relay.drafts.exportDraftAsMarkdown(draft), 'text/markdown;charset=utf-8');
     });
   });
   container.querySelectorAll('[data-draft-restore]').forEach(btn => {
@@ -337,6 +414,14 @@ async function renderDrafts() {
     btn.addEventListener('click', async () => {
       const draft = await relay.drafts.getDraft(btn.dataset.draftTxt);
       if (draft) downloadFile(`relay-draft-${draft.id}.txt`, relay.drafts.exportDraftAsText(draft), 'text/plain;charset=utf-8');
+    });
+  });
+  container.querySelectorAll('[data-draft-archive]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const isArchived = btn.dataset.archived === 'true';
+      await relay.archiveDraft(btn.dataset.draftArchive, !isArchived);
+      await refreshAll();
+      showToast(isArchived ? 'Draft restored from Archive.' : 'Draft moved to Archive.');
     });
   });
   container.querySelectorAll('[data-draft-delete]').forEach(btn => {
@@ -374,11 +459,24 @@ async function openDraftEditor(draftId) {
   if (!draft) return;
   el('de-id').value = draft.id;
   el('de-title').value = draft.title || '';
+  if (el('de-tags')) el('de-tags').value = Array.isArray(draft.tags) ? draft.tags.join(', ') : '';
   el('de-content').value = draft.fields?.message || draft.fields?.body || Object.values(draft.fields || {}).join('\n');
   el('draft-editor-title').textContent = `Edit: ${draft.title}`;
   el('de-edit-wrap').hidden = false;
   el('de-preview-box').hidden = true;
   el('de-preview-toggle').textContent = 'Preview';
+  if (el('de-diff-box')) el('de-diff-box').hidden = true;
+  const diffToggle = el('de-diff-toggle');
+  const diffSelect = el('de-diff-index');
+  if (diffToggle) {
+    const versions = Array.isArray(draft.versions) ? draft.versions : [];
+    diffToggle.hidden = !versions.length;
+    diffToggle.textContent = 'Compare snapshot';
+    if (diffSelect) {
+      diffSelect.hidden = !versions.length;
+      diffSelect.innerHTML = versions.map((v, i) => `<option value="${i}">Snapshot #${i + 1} (${escapeText(formatTime(v.at))})</option>`).join('');
+    }
+  }
   updateDraftMetrics();
   el('draft-editor-card').hidden = false;
   el('de-content').focus();
@@ -545,7 +643,14 @@ async function renderQueue() {
 
 async function renderRecovery() {
   const container = el('recovery-list');
-  const entries = await relay.recovery.listEntries({ query: currentSearch, filter: currentFilter });
+  const statsLine = el('rc-stats-line');
+  const [entries, stats] = await Promise.all([
+    relay.recovery.listEntries({ query: currentSearch, filter: currentFilter }),
+    relay.recovery.getStats(),
+  ]);
+  if (statsLine) {
+    statsLine.textContent = `${stats.totalDrafts} draft${stats.totalDrafts === 1 ? '' : 's'} (${stats.pinnedDrafts} pinned) · ${stats.totalVersions} snapshot${stats.totalVersions === 1 ? '' : 's'} · ${stats.totalWords} words · ${stats.uniqueTags} tag${stats.uniqueTags === 1 ? '' : 's'} · ${stats.queue.total} submission${stats.queue.total === 1 ? '' : 's'}`;
+  }
   if (!entries.length) {
     container.innerHTML = '<div class="relay-empty">No matching drafts or submissions found.</div>';
     return;
@@ -590,11 +695,24 @@ async function renderRecovery() {
 }
 
 async function renderStorageInfo() {
-  const usage = await relay.getStorageUsage();
+  const [usage, breakdown] = await Promise.all([
+    relay.getStorageUsage(),
+    relay.getDraftStorageBreakdown(),
+  ]);
   el('storage-kind-badge').textContent = usage.kind === 'indexeddb' ? 'IndexedDB' : 'Memory fallback';
   const kb = (usage.usage / 1024).toFixed(1);
   const quotaText = usage.quota ? `${(usage.quota / (1024 * 1024)).toFixed(0)} MiB estimated quota` : 'quota reported by browser policy';
   el('storage-usage-text').textContent = `Approximate usage: ${kb} KiB (${quotaText}). Persistent storage permission: ${usage.persistent ? 'granted' : 'default/best-effort'}.`;
+  const listEl = el('storage-breakdown-list');
+  if (listEl) {
+    if (!breakdown.items.length) {
+      listEl.textContent = 'No saved drafts yet (0 B).';
+    } else {
+      const top = breakdown.items.slice(0, 5);
+      listEl.innerHTML = `<strong>Largest drafts (${(breakdown.totalBytes / 1024).toFixed(1)} KiB total):</strong> ` +
+        top.map(i => `${escapeText(i.title)} (${(i.bytes / 1024).toFixed(1)} KiB)`).join(' · ');
+    }
+  }
 }
 
 async function refreshAll() {
@@ -722,15 +840,92 @@ async function init() {
     event.preventDefault();
     const id = el('de-id').value;
     if (!id) return;
-    await relay.drafts.saveDraft({
+    const rawTags = el('de-tags')?.value || '';
+    const parsedTags = rawTags.split(/[,\s]+/).map(t => t.replace(/^#/, '').trim()).filter(Boolean);
+    const updated = await relay.drafts.saveDraft({
       formId: 'standalone',
       draftId: id,
       title: el('de-title').value,
       fields: { body: el('de-content').value },
+      tags: parsedTags,
       explicit: true,
     });
+    const diffToggle = el('de-diff-toggle');
+    if (diffToggle) diffToggle.hidden = !(Array.isArray(updated?.versions) && updated.versions.length > 0);
     showToast('Draft saved locally.');
     await refreshAll();
+  });
+  el('drafts-search')?.addEventListener('input', event => {
+    currentDraftQuery = event.target.value;
+    renderDrafts();
+  });
+  el('de-diff-toggle')?.addEventListener('click', async () => {
+    const id = el('de-id').value;
+    const box = el('de-diff-box');
+    if (!id || !box) return;
+    if (!box.hidden) {
+      box.hidden = true;
+      el('de-diff-toggle').textContent = 'Compare snapshot';
+      return;
+    }
+    const vIdx = Number(el('de-diff-index')?.value) || 0;
+    const diff = await relay.getDraftVersionDiff(id, vIdx);
+    if (!diff) {
+      showToast('No previous snapshot to compare yet.');
+      return;
+    }
+    const summary = `<div class="r-small r-muted" style="grid-column:1/-1;margin-bottom:4px">Comparing current draft against snapshot #${vIdx + 1} (${escapeText(formatTime(diff.versionAt))}) · <strong>+${diff.added}</strong> added · <strong>-${diff.removed}</strong> removed · ${diff.unchanged} unchanged</div>`;
+    const body = diff.lines.map(l => {
+      const cls = l.type === 'added' ? 'r-diff-ok' : l.type === 'removed' ? 'r-diff-bad' : 'r-diff-same';
+      const prefix = l.type === 'added' ? '+ ' : l.type === 'removed' ? '- ' : '  ';
+      return `<div class="${cls}" style="grid-column:1/-1;font-family:var(--r-mono,monospace);font-size:0.8rem;white-space:pre-wrap;padding:2px 6px;border-radius:4px">${escapeText(prefix + l.text)}</div>`;
+    }).join('');
+    box.innerHTML = summary + body;
+    box.hidden = false;
+    el('de-diff-toggle').textContent = 'Hide diff';
+  });
+  el('de-replace-btn')?.addEventListener('click', async () => {
+    const id = el('de-id').value;
+    const find = el('de-find')?.value || '';
+    const repl = el('de-replace')?.value || '';
+    if (!id || !find) { showToast('Enter text to find in the draft.'); return; }
+    const res = await relay.findAndReplaceInDraft(id, find, repl);
+    if (res?.count) {
+      el('de-content').value = res.draft.fields?.body || Object.values(res.draft.fields || {}).join('\n');
+      updateDraftMetrics();
+      await refreshAll();
+      showToast(`Replaced ${res.count} occurrence(s). Previous version saved as snapshot.`);
+    } else {
+      showToast('No matching text found in draft.');
+    }
+  });
+  el('de-redact-btn')?.addEventListener('click', () => {
+    const contentEl = el('de-content');
+    const res = redactSensitiveText(contentEl.value);
+    if (res.redactions > 0) {
+      contentEl.value = res.text;
+      updateDraftMetrics();
+      showToast(`Scrubbed ${res.redactions} possible secret(s) locally. Click Save draft to persist.`);
+    } else {
+      showToast('No high-risk secrets detected in this draft.');
+    }
+  });
+  el('de-tidy-btn')?.addEventListener('click', async () => {
+    const id = el('de-id').value;
+    if (!id) return;
+    const res = await relay.cleanupDraftWhitespace(id);
+    if (res?.changed) {
+      el('de-content').value = res.draft.fields?.body || Object.values(res.draft.fields || {}).join('\n');
+      updateDraftMetrics();
+      await refreshAll();
+      showToast('Draft whitespace tidied (previous version saved as snapshot).');
+    } else {
+      showToast('Draft formatting is already tidy.');
+    }
+  });
+  el('rc-export-queue-json')?.addEventListener('click', async () => {
+    downloadFile('cellar-relay-queue.json', await relay.queue.exportQueueAsJSON(), 'application/json');
+    showToast('Exported queue history as JSON.');
   });
   el('de-restore-to-demo').addEventListener('click', () => {
     const id = el('de-id').value;
@@ -761,6 +956,48 @@ async function init() {
   el('rc-export-json').addEventListener('click', exportJson);
   el('rc-export-txt').addEventListener('click', exportTxt);
 
+  // Encrypted backup drawer (.relay-enc.json)
+  el('rc-enc-toggle')?.addEventListener('click', () => {
+    const drawer = el('rc-enc-drawer');
+    if (drawer) drawer.hidden = !drawer.hidden;
+  });
+  el('rc-enc-close')?.addEventListener('click', () => {
+    if (el('rc-enc-drawer')) el('rc-enc-drawer').hidden = true;
+  });
+  el('rc-enc-export')?.addEventListener('click', async () => {
+    const pass = el('rc-enc-pass')?.value || '';
+    try {
+      const payload = await relay.exportEncryptedBackup(pass);
+      downloadFile('cellar-relay-backup.relay-enc.json', payload, 'application/json');
+      if (el('rc-enc-status')) el('rc-enc-status').textContent = 'Encrypted backup downloaded (AES-GCM-256 + PBKDF2).';
+      showToast('Encrypted backup downloaded.');
+    } catch (error) {
+      if (el('rc-enc-status')) el('rc-enc-status').textContent = error.message;
+    }
+  });
+  el('rc-enc-import-btn')?.addEventListener('click', () => {
+    const pass = el('rc-enc-pass')?.value || '';
+    if (pass.length < 6) {
+      if (el('rc-enc-status')) el('rc-enc-status').textContent = 'Enter the backup passphrase (min 6 characters) before choosing a file.';
+      return;
+    }
+    el('rc-enc-import-input')?.click();
+  });
+  el('rc-enc-import-input')?.addEventListener('change', async event => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const res = await relay.importEncryptedBackup(text, el('rc-enc-pass').value);
+      if (el('rc-enc-status')) el('rc-enc-status').textContent = `Decrypted & imported ${res.imported} draft(s), skipped ${res.skipped}.`;
+      await refreshAll();
+      showToast(`Encrypted backup imported: ${res.imported} draft(s).`);
+    } catch (error) {
+      if (el('rc-enc-status')) el('rc-enc-status').textContent = `Decrypt failed: ${error.message}`;
+    }
+  });
+
   el('queue-retry-failed-btn')?.addEventListener('click', async () => {
     const items = await relay.queue.getAll();
     const failed = items.filter(i => i.status === SUBMISSION_STATES.FAILED);
@@ -768,6 +1005,16 @@ async function init() {
     for (const item of failed) await relay.queue.manualRetry(item.id);
     await refreshAll();
     showToast(`Retried ${failed.length} failed item(s).`);
+  });
+  el('queue-verify-unknown-btn')?.addEventListener('click', async () => {
+    const res = await relay.verifyAllUnknown();
+    await refreshAll();
+    showToast(res.checked ? `Checked ${res.checked} unknown item(s) — ${res.verified} verified delivered.` : 'No STATUS_UNKNOWN items to verify.');
+  });
+  el('queue-prune-stale-btn')?.addEventListener('click', async () => {
+    const removed = await relay.pruneStaleQueue(30);
+    await refreshAll();
+    showToast(removed ? `Pruned ${removed} completed record(s) older than 30 days.` : 'No completed records older than 30 days.');
   });
 
   // AES-GCM-256 Client-Side Encryption Vault
@@ -973,6 +1220,10 @@ async function init() {
     { label: 'Analyze Demo Form with local AI', hint: 'AI', run: () => { activateTab('ai'); el('ai-load-demo-btn')?.click(); el('ai-run-analyze')?.click(); } },
     { label: 'Probe network health now', hint: 'Action', run: () => relay.network.probe('command-palette').then(() => showToast('Network probe completed.')) },
     { label: 'Flush safe queue', hint: 'Action', run: () => relay.flushQueue().then(r => { refreshAll(); showToast(`Processed ${r.length} eligible item(s).`); }) },
+    { label: 'Verify all STATUS_UNKNOWN items', hint: 'Queue', run: () => el('queue-verify-unknown-btn')?.click() },
+    { label: 'Prune completed queue records (30d+)', hint: 'Queue', run: () => el('queue-prune-stale-btn')?.click() },
+    { label: 'View archived drafts', hint: 'Drafts', run: () => { currentDraftArchivedOnly = true; currentDraftTag = ''; currentDraftPinnedOnly = false; activateTab('drafts'); renderDrafts(); } },
+    { label: 'Open encrypted backup drawer (.relay-enc.json)', hint: 'Security', run: () => { activateTab('recovery'); if (el('rc-enc-drawer')) el('rc-enc-drawer').hidden = false; } },
     { label: 'Toggle Bad-Network Mode', hint: 'Toggle', run: () => toggleBadNet(!relay.settings.badNetworkMode) },
     { label: 'Toggle Dark / Midnight / Light / Minimal theme', hint: 'Theme', run: () => el('relay-theme-toggle')?.click() },
     { label: 'Cookie & privacy settings', hint: 'Privacy', run: () => window.cellarRelayPrivacy?.open?.() },
@@ -1293,6 +1544,28 @@ async function init() {
     log.insertAdjacentHTML('beforeend', `<div class="r-chat-msg r-chat-ai">${escapeText(replyObj.reply)}</div>`);
     log.scrollTop = log.scrollHeight;
   });
+
+  // Handle incoming Android / Desktop Web Share Target (?title=...&text=...&url=...)
+  const params = new URLSearchParams(window.location.search);
+  const sharedTitle = params.get('title') || '';
+  const sharedText = params.get('text') || '';
+  const sharedUrl = params.get('url') || '';
+  if (sharedTitle || sharedText || sharedUrl) {
+    const combinedBody = [sharedText, sharedUrl].filter(Boolean).join('\n\n');
+    const created = await relay.drafts.createNewDraft({
+      formId: 'shared-inbox',
+      title: sharedTitle || 'Shared Draft',
+      fields: { body: combinedBody },
+    });
+    if (window.history?.replaceState) {
+      window.history.replaceState({}, '', `${window.location.pathname}#drafts`);
+    }
+    activateTab('drafts', false);
+    await refreshAll();
+    if (created) openDraftEditor(created.id);
+    showToast('Saved shared content locally as an offline draft.');
+    return;
+  }
 
   const initialHash = window.location.hash.slice(1);
   if (initialHash) activateTab(initialHash, false);

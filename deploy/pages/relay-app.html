@@ -32,7 +32,7 @@
       <a class="r-brand" href="./relay.html" aria-label="Cellar Relay overview">
         <img src="./relay-icon.svg" width="30" height="30" alt="">
         <span>Cellar Relay</span>
-        <span class="r-brand-tag">v3.0</span>
+        <span class="r-brand-tag">v4.2</span>
       </a>
       <nav class="r-nav" id="relay-nav" aria-label="Primary navigation">
         <a href="./relay.html">Overview</a>
@@ -82,7 +82,8 @@
         <span class="relay-badge" id="sidebar-persistence-badge">Checking API…</span>
         <span class="relay-badge relay-badge-info" id="sidebar-tabs-badge" style="margin-top:6px">1 tab open</span>
         <p class="r-small r-muted" style="margin:9px 0 0;font-size:0.75rem">Shortcuts: <code>Ctrl+K</code> palette ·
-          <code>Ctrl+S</code> save · <code>Alt+1–8</code> tabs</p>
+          <code>Ctrl+S</code> save · <code>Alt+1–8</code> tabs
+        </p>
       </div>
     </aside>
 
@@ -116,7 +117,8 @@
               <span class="relay-badge relay-badge-sim" id="ov-net-sim-badge" hidden>Simulated</span>
             </div>
             <p class="r-small r-muted" id="ov-net-detail">Browser events + controlled probes to
-              <code>/api/relay/health</code>.</p>
+              <code>/api/relay/health</code>.
+            </p>
             <div class="relay-item-meta" style="margin-top:10px">
               <span id="ov-latency">Latency: —</span>
               <span id="ov-avg-latency">Avg: —</span>
@@ -238,17 +240,31 @@
             </div>
             <div class="relay-actions"><button type="button" class="relay-btn relay-btn-sm relay-btn-primary"
                 id="de-ai-analyze">Analyze with AI</button><button type="button" class="relay-btn relay-btn-sm"
+                id="de-redact-btn">Scrub secrets</button><button type="button" class="relay-btn relay-btn-sm"
+                id="de-tidy-btn">Tidy</button><button type="button" class="relay-btn relay-btn-sm" id="de-diff-toggle"
+                hidden>Compare snapshot</button><button type="button" class="relay-btn relay-btn-sm"
                 id="de-preview-toggle">Preview</button><button type="button" class="relay-btn relay-btn-sm"
                 id="draft-editor-close">Close</button></div>
           </div>
           <form id="draft-editor-form" novalidate>
             <input type="hidden" id="de-id">
-            <div class="relay-field"><label for="de-title">Title</label><input id="de-title" type="text"
-                placeholder="Draft title"></div>
+            <div class="relay-grid-2" style="gap:10px;margin-bottom:0">
+              <div class="relay-field"><label for="de-title">Title</label><input id="de-title" type="text"
+                  placeholder="Draft title"></div>
+              <div class="relay-field"><label for="de-tags">Tags (comma-separated)</label><input id="de-tags"
+                  type="text" placeholder="ops, urgent, notes"></div>
+            </div>
+            <div class="relay-toolbar" style="margin-bottom:10px">
+              <input type="text" id="de-find" placeholder="Find in draft…" aria-label="Find text in draft">
+              <input type="text" id="de-replace" placeholder="Replace with…" aria-label="Replacement text">
+              <button type="button" class="relay-btn relay-btn-sm" id="de-replace-btn">Replace all</button>
+              <select id="de-diff-index" hidden aria-label="Select snapshot version to compare"></select>
+            </div>
             <div class="relay-field" id="de-edit-wrap"><label for="de-content">Body (supports # headings, **bold**,
                 *italic* preview)</label><textarea id="de-content" rows="6" placeholder="Write freely…"></textarea>
             </div>
             <div class="r-preview-box" id="de-preview-box" hidden style="margin-bottom:13px"></div>
+            <div class="r-diff-grid" id="de-diff-box" hidden style="margin-bottom:13px"></div>
             <div class="relay-actions">
               <button type="submit" class="relay-btn relay-btn-primary">Save draft</button>
               <button type="button" class="relay-btn" id="de-restore-to-demo">Restore to Demo Form</button>
@@ -259,6 +275,11 @@
           <div class="r-template-bar" id="draft-template-bar"><span class="r-small r-muted"
               style="font-weight:700">Templates:</span></div>
         </div>
+        <div class="relay-toolbar">
+          <input type="search" id="drafts-search" placeholder="Search drafts by title, body, form, or #tag…"
+            aria-label="Search drafts">
+        </div>
+        <div class="relay-chips" id="drafts-tag-chips" role="group" aria-label="Filter drafts by tag"></div>
         <div class="relay-list" id="drafts-list"></div>
       </section>
 
@@ -272,13 +293,17 @@
             <button type="button" class="relay-btn relay-btn-sm relay-btn-primary" id="queue-flush-btn">Retry eligible
               items</button>
             <button type="button" class="relay-btn relay-btn-sm" id="queue-retry-failed-btn">Retry all failed</button>
+            <button type="button" class="relay-btn relay-btn-sm" id="queue-verify-unknown-btn">Verify all
+              unknown</button>
             <button type="button" class="relay-btn relay-btn-sm" id="queue-export-csv-btn">Export CSV</button>
+            <button type="button" class="relay-btn relay-btn-sm" id="queue-prune-stale-btn">Prune 30d+</button>
             <button type="button" class="relay-btn relay-btn-sm" id="queue-clear-completed-btn">Clear completed</button>
             <button type="button" class="relay-btn relay-btn-sm" id="queue-refresh-btn">Refresh</button>
           </div>
         </div>
         <p class="r-small r-muted" style="margin:0">Operations persist before dispatch and use Web Locks (with
-          <code>localStorage</code> lease fallback) to prevent duplicate tab processing.</p>
+          <code>localStorage</code> lease fallback) to prevent duplicate tab processing.
+        </p>
         <div class="relay-list" id="queue-list"></div>
       </section>
 
@@ -289,11 +314,34 @@
             <h1>Recovery Center</h1>
           </div>
           <div class="relay-actions">
+            <button type="button" class="relay-btn relay-btn-sm relay-btn-primary" id="rc-enc-toggle">Encrypted
+              backup</button>
             <button type="button" class="relay-btn relay-btn-sm" id="rc-import-btn">Import backup JSON</button>
             <button type="button" class="relay-btn relay-btn-sm" id="rc-export-json">Export all JSON</button>
+            <button type="button" class="relay-btn relay-btn-sm" id="rc-export-queue-json">Export queue JSON</button>
             <button type="button" class="relay-btn relay-btn-sm" id="rc-export-txt">Export all TXT</button>
           </div>
         </div>
+        <p class="r-small r-muted" id="rc-stats-line" style="margin:0"></p>
+        <article class="relay-card" id="rc-enc-drawer" hidden>
+          <div class="relay-card-head">
+            <div><span class="relay-kicker">AES-GCM-256 + PBKDF2</span>
+              <h3>Encrypted Backup (.relay-enc.json)</h3>
+            </div>
+            <button type="button" class="relay-btn relay-btn-sm" id="rc-enc-close">Close</button>
+          </div>
+          <p class="r-small r-muted" style="margin:0 0 10px">Encrypts all drafts &amp; queue history locally before
+            download. Your passphrase never leaves this browser.</p>
+          <div class="relay-toolbar">
+            <input type="password" id="rc-enc-pass" data-relay-ignore placeholder="Passphrase (min 6 chars)"
+              autocomplete="new-password" aria-label="Backup encryption passphrase">
+            <button type="button" class="relay-btn relay-btn-sm relay-btn-primary" id="rc-enc-export">Download
+              encrypted</button>
+            <button type="button" class="relay-btn relay-btn-sm" id="rc-enc-import-btn">Decrypt &amp; import</button>
+            <input type="file" id="rc-enc-import-input" accept=".json,.relay-enc.json,application/json" hidden>
+          </div>
+          <p class="r-small r-muted" id="rc-enc-status" style="margin:8px 0 0"></p>
+        </article>
         <div class="relay-toolbar"><input type="search" id="rc-search"
             placeholder="Search drafts, subjects, keys, statuses…" aria-label="Search recovery records"></div>
         <div class="relay-chips" role="group" aria-label="Filter recovery items">
@@ -417,6 +465,7 @@
             </div><span class="relay-badge" id="storage-kind-badge">IndexedDB</span>
           </div>
           <p class="r-small r-muted" id="storage-usage-text">Calculating usage…</p>
+          <div class="r-small r-muted" id="storage-breakdown-list" style="margin:8px 0 0"></div>
           <p class="r-small r-muted">Local browser storage can be cleared by the browser or OS and is not claimed to be
             encrypted at rest.</p>
           <div class="relay-actions" style="margin-top:12px">
@@ -487,7 +536,8 @@ const result = await relay.submit({
                 <tr>
                   <td><code>onNetworkChange(cb)</code></td>
                   <td>Subscribes to <code>online</code>, <code>slow</code>, <code>unstable</code>,
-                    <code>reconnecting</code>, and <code>offline</code> updates.</td>
+                    <code>reconnecting</code>, and <code>offline</code> updates.
+                  </td>
                 </tr>
                 <tr>
                   <td><code>submit(opts)</code></td>
@@ -588,7 +638,8 @@ const result = await relay.submit({
             </div>
             <div class="relay-actions">
               <button type="button" class="relay-btn relay-btn-sm" id="ai-load-demo-btn">Load Demo Form text</button>
-              <button type="button" class="relay-btn relay-btn-sm relay-btn-primary" id="ai-run-analyze">Analyze locally</button>
+              <button type="button" class="relay-btn relay-btn-sm relay-btn-primary" id="ai-run-analyze">Analyze
+                locally</button>
             </div>
           </div>
           <p class="r-small r-muted">Generates summary bullets, suggested title &amp; tags, priority prediction, action

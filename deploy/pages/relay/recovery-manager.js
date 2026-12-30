@@ -6,6 +6,7 @@
  */
 
 import { STATE_META, SUBMISSION_STATES } from './relay-state-machine.js';
+import { encryptText, decryptText } from './crypto-vault.js';
 
 export class RecoveryManager {
   constructor(draftManager, queueManager) {
@@ -231,5 +232,66 @@ export class RecoveryManager {
       item.lastError || '',
     ].map(cell).join(','));
     return [header, ...rows].join('\n') + '\n';
+  }
+
+  /**
+   * Export all drafts and queue records inside a password-protected
+   * AES-GCM-256 + PBKDF2-SHA256 envelope (.relay-enc.json).
+   */
+  async exportEncryptedBackup(passphrase) {
+    const plaintext = await this.exportAllAsJSON();
+    const envelope = await encryptText(plaintext, passphrase);
+    return JSON.stringify({
+      format: 'cellar-relay-encrypted-backup',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      notice: 'Encrypted locally with AES-GCM-256 + PBKDF2-SHA256. Passphrase is never stored or transmitted.',
+      envelope,
+    }, null, 2);
+  }
+
+  /**
+   * Decrypt and safely import drafts from an encrypted Relay backup file.
+   */
+  async importEncryptedBackup(rawJson, passphrase, { overwrite = false } = {}) {
+    let parsed;
+    try {
+      parsed = typeof rawJson === 'string' ? JSON.parse(rawJson) : rawJson;
+    } catch {
+      throw new Error('Encrypted backup file is not valid JSON.');
+    }
+    const envelope = parsed?.format === 'cellar-relay-encrypted-backup' ? parsed.envelope : parsed;
+    const decrypted = await decryptText(envelope, passphrase);
+    return this.importDraftsFromJSON(decrypted, { overwrite });
+  }
+
+  async getStats() {
+    const [drafts, queueStats] = await Promise.all([
+      this.draftManager.getDrafts(),
+      this.queueManager.getStats(),
+    ]);
+    const tags = new Set();
+    let pinnedDrafts = 0;
+    let totalVersions = 0;
+    let totalWords = 0;
+    let oldestDraftAt = null;
+    for (const d of drafts) {
+      if (d.pinned) pinnedDrafts++;
+      if (Array.isArray(d.versions)) totalVersions += d.versions.length;
+      if (Array.isArray(d.tags)) d.tags.forEach(t => t && tags.add(String(t).toLowerCase()));
+      const text = Object.values(d.fields || {}).filter(v => typeof v === 'string').join(' ').trim();
+      if (text) totalWords += text.split(/\s+/).length;
+      const ts = d.updatedAt || d.createdAt;
+      if (ts && (!oldestDraftAt || Date.parse(ts) < Date.parse(oldestDraftAt))) oldestDraftAt = ts;
+    }
+    return {
+      totalDrafts: drafts.length,
+      pinnedDrafts,
+      totalVersions,
+      totalWords,
+      uniqueTags: tags.size,
+      oldestDraftAt,
+      queue: queueStats,
+    };
   }
 }

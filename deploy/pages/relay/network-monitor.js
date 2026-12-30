@@ -131,7 +131,7 @@ export class NetworkMonitor {
       globalThis.document.addEventListener('visibilitychange', this._onVisibility);
     }
     if (immediateProbe) {
-      this.probe('startup').catch(() => {});
+      this.probe('startup').catch(() => { });
     }
     this._scheduleNextProbe();
   }

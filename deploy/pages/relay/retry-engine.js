@@ -23,6 +23,7 @@ export const PERMANENT_HTTP_STATUSES = Object.freeze(new Set([400, 401, 403, 404
 export function parseRetryAfterMs(headerValue, now = Date.now()) {
   if (!headerValue) return null;
   const raw = String(headerValue).trim();
+  if (/^-\d+(\.\d+)?$/.test(raw)) return null;
   if (/^\d+(\.\d+)?$/.test(raw)) {
     const seconds = Number(raw);
     return Number.isFinite(seconds) && seconds >= 0 ? Math.min(seconds * 1000, 300000) : null;

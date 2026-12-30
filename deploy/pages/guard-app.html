@@ -1,20 +1,24 @@
 <!doctype html>
 <html lang="en">
+
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="description" content="Check your CSV exports against Cellar Guard contracts on your phone or computer. Files stay in your browser.">
+  <meta name="description"
+    content="Check your CSV exports against Cellar Guard contracts on your phone or computer. Files stay in your browser.">
   <title>CSV Checker | Cellar Guard</title>
   <link rel="icon" href="./logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./guard-app.css">
   <script type="module" src="./guard-app.js"></script>
 </head>
+
 <body class="guard-app">
   <a class="guard-skip" href="#main">Skip to checker</a>
   <header class="guard-header">
     <div class="guard-wrap guard-nav">
       <a class="guard-brand" href="./"><img src="./logo.svg" width="32" height="32" alt="">Cellar Studio</a>
-      <nav aria-label="Guard navigation"><a href="./guard.html">Cellar Guard</a><a href="#guard-help">Get help</a></nav>
+      <nav aria-label="Guard navigation"><a href="./guard.html">Cellar Guard</a><a href="./relay-app.html">Cellar
+          Relay</a><a href="#guard-help">Get help</a></nav>
     </div>
   </header>
   <main id="main" class="guard-wrap">
@@ -27,9 +31,15 @@
       <div class="guard-hero-actions">
         <button type="button" id="load-passing">Load passing example</button>
         <button type="button" id="load-breaking">Load breaking example</button>
+        <a id="save-to-relay"
+          href="./relay-app.html?title=Cellar%20Guard%20CSV%20Check%20Note&amp;text=Paste%20CSV%20findings%20or%20export%20remediation%20steps%20here%20to%20keep%20them%20safe%20offline."
+          class="guard-link-btn">Save note in Relay</a>
       </div>
     </section>
-    <noscript><p class="guard-notice">Enable JavaScript to use the browser checker, or <a href="./manual.html#install">download the Java app</a>.</p></noscript>
+    <noscript>
+      <p class="guard-notice">Enable JavaScript to use the browser checker, or <a href="./manual.html#install">download
+          the Java app</a>.</p>
+    </noscript>
     <nav class="guard-shortcuts" aria-label="Check a CSV">
       <a href="#contract-title">Set import rules</a>
       <a href="#csv-title">Add CSV</a>
@@ -37,17 +47,25 @@
       <a href="#breakage-lab">Breakage Lab</a><a href="#compare-release">Compare releases</a>
     </nav>
     <form id="guard-form" novalidate>
-      <p id="guard-status" class="guard-notice" role="status">Enter the required columns, choose a CSV, or try an example above.</p>
+      <p id="guard-status" class="guard-notice" role="status">Enter the required columns, choose a CSV, or try an
+        example above.</p>
       <div class="guard-inputs">
         <section class="guard-card guard-contract" aria-labelledby="contract-title">
-          <header><h2 id="contract-title" tabindex="-1">Import rules</h2><p>Build a contract here or use an existing JSON contract.</p></header>
+          <header>
+            <h2 id="contract-title" tabindex="-1">Import rules</h2>
+            <p>Build a contract here or use an existing JSON contract.</p>
+          </header>
           <div class="guard-builder">
             <label for="builder-columns">Required columns</label>
             <p id="builder-help">Enter one column name per line, using the names the receiving app expects.</p>
             <textarea id="builder-columns" rows="3" spellcheck="false" autocapitalize="off" autocomplete="off"
               aria-describedby="builder-help" placeholder="order_id&#10;sku"></textarea>
             <label for="builder-delimiter">Contract delimiter</label>
-            <select id="builder-delimiter"><option value=",">Comma</option><option value=";">Semicolon</option><option value="tab">Tab</option></select>
+            <select id="builder-delimiter">
+              <option value=",">Comma</option>
+              <option value=";">Semicolon</option>
+              <option value="tab">Tab</option>
+            </select>
             <label class="guard-remember" for="remember-rules">
               <input type="checkbox" id="remember-rules"> Remember these rules on this device
             </label>
@@ -61,9 +79,11 @@
           <details class="guard-json">
             <summary>Import or edit JSON</summary>
             <label for="contract-file">Choose JSON contract</label>
-            <input id="contract-file" type="file" accept=".json,application/json" aria-describedby="contract-file-status">
+            <input id="contract-file" type="file" accept=".json,application/json"
+              aria-describedby="contract-file-status">
             <label for="contract-text">Contract JSON</label>
-            <textarea id="contract-text" rows="10" spellcheck="false" autocomplete="off" aria-describedby="contract-file-status"></textarea>
+            <textarea id="contract-text" rows="10" spellcheck="false" autocomplete="off"
+              aria-describedby="contract-file-status"></textarea>
             <div class="guard-field-actions">
               <button type="button" id="validate-contract">Validate contract</button>
               <button type="button" id="download-contract" disabled>Download contract</button>
@@ -71,17 +91,26 @@
           </details>
         </section>
         <section class="guard-card guard-csv" aria-labelledby="csv-title">
-          <header><h2 id="csv-title" tabindex="-1">Proposed export</h2><p>Choose a UTF-8 CSV up to 8 MiB, or paste CSV text.</p></header>
+          <header>
+            <h2 id="csv-title" tabindex="-1">Proposed export</h2>
+            <p>Choose a UTF-8 CSV up to 8 MiB, or paste CSV text.</p>
+          </header>
           <label class="guard-upload" for="csv-file">Choose CSV file</label>
-          <input id="csv-file" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values,text/plain" aria-describedby="csv-file-status">
+          <input id="csv-file" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values,text/plain"
+            aria-describedby="csv-file-status">
           <p id="csv-file-status" class="guard-file-status" aria-live="polite"></p>
           <label for="csv-text">CSV text</label>
-          <textarea id="csv-text" rows="10" spellcheck="false" autocomplete="off" placeholder="order_id,sku,total_cents,currency" aria-describedby="csv-file-status"></textarea>
+          <textarea id="csv-text" rows="10" spellcheck="false" autocomplete="off"
+            placeholder="order_id,sku,total_cents,currency" aria-describedby="csv-file-status"></textarea>
           <details class="guard-draft">
             <summary>Create a starter contract from a known-good CSV</summary>
             <p>Use a previously accepted CSV, then review its column names against the receiving app’s requirements.</p>
             <label for="draft-delimiter">CSV delimiter</label>
-            <select id="draft-delimiter"><option value=",">Comma</option><option value=";">Semicolon</option><option value="tab">Tab</option></select>
+            <select id="draft-delimiter">
+              <option value=",">Comma</option>
+              <option value=";">Semicolon</option>
+              <option value="tab">Tab</option>
+            </select>
             <button type="button" id="fill-rules">Fill required columns</button>
             <button type="button" id="draft-contract">Download starter JSON</button>
           </details>
@@ -96,75 +125,108 @@
       </div>
     </form>
     <section id="contract-review" class="guard-card guard-review" aria-labelledby="contract-review-title" hidden>
-      <header><p class="guard-lab-eyebrow">Contract Doctor · Local analysis</p><h2 id="contract-review-title" tabindex="-1">What your rules catch—and what they might miss.</h2><p>This review identifies potential gaps in declared rules. It does not test real customer software.</p></header>
-      <div class="guard-review-body"><p id="contract-review-summary" role="status"></p><div id="contract-review-findings"></div></div>
+      <header>
+        <p class="guard-lab-eyebrow">Contract Doctor · Local analysis</p>
+        <h2 id="contract-review-title" tabindex="-1">What your rules catch—and what they might miss.</h2>
+        <p>This review identifies potential gaps in declared rules. It does not test real customer software.</p>
+      </header>
+      <div class="guard-review-body">
+        <p id="contract-review-summary" role="status"></p>
+        <div id="contract-review-findings"></div>
+      </div>
     </section>
     <section id="guard-results" class="guard-results" aria-label="Check results" hidden></section>
     <div class="guard-insight-actions" id="report-insight-actions" hidden>
-      <div><strong>Report Copilot</strong><p>Get a fix checklist grounded in your check results. Only diagnostic codes and totals are shared—never CSV rows or field names.</p></div>
+      <div><strong>Report Copilot</strong>
+        <p>Get a fix checklist grounded in your check results. Only diagnostic codes and totals are shared—never CSV
+          rows or field names.</p>
+      </div>
       <button type="button" id="ask-ai-about-report" disabled>Explain findings</button>
     </div>
     <section id="breakage-lab" class="guard-card guard-lab" aria-labelledby="breakage-lab-title">
       <header>
         <p class="guard-lab-eyebrow">Cellar Breakage Lab · Preview</p>
         <h2 id="breakage-lab-title">Find tomorrow’s breaking change, today.</h2>
-        <p>Stress-test your import rules with synthetic CSV header changes. Discover which changes trigger a contract warning—and which pass unnoticed.</p>
+        <p>Stress-test your import rules with synthetic CSV header changes. Discover which changes trigger a contract
+          warning—and which pass unnoticed.</p>
       </header>
       <div class="guard-lab-body">
-        <p>Run a normal check first. Then simulate renames, dropped fields, additions, reordering, whitespace drift, and duplicate headers. Customer rows never enter these probes.</p>
+        <p>Run a normal check first. Then simulate renames, dropped fields, additions, reordering, whitespace drift, and
+          duplicate headers. Customer rows never enter these probes.</p>
         <div class="guard-lab-actions">
           <button type="button" id="run-breakage-lab" disabled>Simulate breakage</button>
           <button type="button" id="download-breakage-lab" disabled>Download forecast JSON</button>
           <button type="button" id="ask-ai-about-lab" disabled>Review blind spots</button>
         </div>
-        <p class="guard-insight-privacy">AI review opens a draft question. You decide whether to send the scenario types and outcomes; no header names or CSV rows are attached. A local checklist remains available if AI is offline.</p>
+        <p class="guard-insight-privacy">AI review opens a draft question. You decide whether to send the scenario types
+          and outcomes; no header names or CSV rows are attached. A local checklist remains available if AI is offline.
+        </p>
         <p id="breakage-lab-status" role="status">Check an export to enable the lab.</p>
         <div id="breakage-lab-results" hidden></div>
         <details id="compare-release" class="guard-release">
           <summary>Compare two release headers</summary>
           <form id="compare-release-form" novalidate>
-            <p id="compare-release-help">Check your current export above, then add a candidate CSV. Compare its first record using the same import rules and delimiter. The comparison uses header rules only and stays in your browser.</p>
+            <p id="compare-release-help">Check your current export above, then add a candidate CSV. Compare its first
+              record using the same import rules and delimiter. The comparison uses header rules only and stays in your
+              browser.</p>
             <label for="release-candidate-file">Choose candidate CSV</label>
-            <input id="release-candidate-file" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values" aria-describedby="compare-release-help compare-release-status">
+            <input id="release-candidate-file" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values"
+              aria-describedby="compare-release-help compare-release-status">
             <label for="release-candidate-text">Or paste the candidate header</label>
-            <textarea id="release-candidate-text" rows="2" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="id,sku,total_cents,currency" aria-describedby="compare-release-help compare-release-status"></textarea>
+            <textarea id="release-candidate-text" rows="2" spellcheck="false" autocapitalize="off" autocomplete="off"
+              placeholder="id,sku,total_cents,currency"
+              aria-describedby="compare-release-help compare-release-status"></textarea>
             <div class="guard-lab-actions">
               <button type="submit" id="run-release-comparison" disabled>Compare release headers</button>
               <button type="button" id="download-release-comparison" disabled>Download comparison JSON</button>
             </div>
-            <p id="compare-release-status" class="guard-file-status" role="status">Check the baseline export to enable comparison.</p>
+            <p id="compare-release-status" class="guard-file-status" role="status">Check the baseline export to enable
+              comparison.</p>
           </form>
           <div id="compare-release-results" hidden></div>
         </details>
-        <p class="guard-lab-disclaimer">This tests only the header rules declared in your contracts. “Unobserved” means no contract signal, not that a real customer import is safe. Row values and downstream application code are not analyzed.</p>
+        <p class="guard-lab-disclaimer">This tests only the header rules declared in your contracts. “Unobserved” means
+          no contract signal, not that a real customer import is safe. Row values and downstream application code are
+          not analyzed.</p>
       </div>
     </section>
     <section id="guard-help" tabindex="-1" class="guard-card guard-help" aria-labelledby="guard-help-title">
-      <header><h2 id="guard-help-title">Help with Cellar Guard</h2><p>Find an answer or send the team a question.</p></header>
+      <header>
+        <h2 id="guard-help-title">Help with Cellar Guard</h2>
+        <p>Find an answer or send the team a question.</p>
+      </header>
       <div class="guard-help-content">
         <details>
           <summary>Can I check a CSV without a JSON file?</summary>
-          <p>Yes. Enter one required column name per line under Import rules, choose the delimiter, then tap Use these rules. Add your CSV file or paste its text and tap Check export.</p>
+          <p>Yes. Enter one required column name per line under Import rules, choose the delimiter, then tap Use these
+            rules. Add your CSV file or paste its text and tap Check export.</p>
         </details>
         <details>
           <summary>Where do I find my CSV on a phone?</summary>
-          <p>In your spreadsheet app, export or save a copy as CSV. Then use Choose CSV file to find it in Files or Downloads. You can also paste CSV text into the checker.</p>
+          <p>In your spreadsheet app, export or save a copy as CSV. Then use Choose CSV file to find it in Files or
+            Downloads. You can also paste CSV text into the checker.</p>
         </details>
         <details>
           <summary>Why was my export blocked?</summary>
-          <p>Open the failing integration to see the column name, record number, and suggested fix. A missing column means the export header differs from what the import rules require.</p>
+          <p>Open the failing integration to see the column name, record number, and suggested fix. A missing column
+            means the export header differs from what the import rules require.</p>
         </details>
         <details>
           <summary>Does a passing CSV guarantee the import will work?</summary>
-          <p>No. A pass means the export meets the rules you declared. Select Review import rules for a local checklist of common gaps, then verify the actual receiving app. Breakage Lab can probe six possible header changes without using customer rows.</p>
+          <p>No. A pass means the export meets the rules you declared. Select Review import rules for a local checklist
+            of common gaps, then verify the actual receiving app. Breakage Lab can probe six possible header changes
+            without using customer rows.</p>
         </details>
         <details>
           <summary>Do AI suggestions upload my CSV?</summary>
-          <p>No CSV rows are sent by Report Copilot or Breakage Lab Reviewer. They attach only counts, issue codes or scenario outcomes. You can review the draft question before sending, and a rules-based local checklist works when the model is unavailable.</p>
+          <p>No CSV rows are sent by Report Copilot or Breakage Lab Reviewer. They attach only counts, issue codes or
+            scenario outcomes. You can review the draft question before sending, and a rules-based local checklist works
+            when the model is unavailable.</p>
         </details>
         <p>For a reply, include your email and the error message. Keep customer records out of the message.</p>
         <div class="guard-help-actions">
-          <a href="./contact.html?topic=guard#enquiry-form" target="_blank" rel="noopener">Ask for help <span>(opens a new tab)</span></a>
+          <a href="./contact.html?topic=guard#enquiry-form" target="_blank" rel="noopener">Ask for help <span>(opens a
+              new tab)</span></a>
           <a href="./manual.html#web-app">Read the guide</a>
         </div>
       </div>
@@ -172,4 +234,5 @@
   </main>
   <!-- STUDIO_FOOTER -->
 </body>
+
 </html>
