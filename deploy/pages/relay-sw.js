@@ -3,7 +3,7 @@
  * Caches ONLY static application shell assets. Never caches /api/* requests.
  */
 
-const CACHE_NAME = 'cellar-relay-shell-v7';
+const CACHE_NAME = 'cellar-relay-shell-v8';
 const APP_SHELL = [
   './relay.html',
   './relay-app.html',
@@ -12,6 +12,7 @@ const APP_SHELL = [
   './relay-icon.svg',
   './relay-manifest.webmanifest',
   './relay-theme.js',
+  './relay-privacy.js',
   './relay-landing.js',
   './relay-app.js',
   './relay/relay-client.js',
@@ -58,7 +59,7 @@ self.addEventListener('fetch', event => {
         .then(response => {
           if (response.ok && (url.pathname.endsWith('/relay.html') || url.pathname.endsWith('/relay-app.html') || url.pathname === '/')) {
             const copy = response.clone();
-            caches.open(CACHE_NAME).then(cache => cache.put(request, copy)).catch(() => {});
+            caches.open(CACHE_NAME).then(cache => cache.put(request, copy)).catch(() => { });
           }
           return response;
         })
@@ -73,7 +74,7 @@ self.addEventListener('fetch', event => {
         .then(response => {
           if (response.ok) {
             const copy = response.clone();
-            caches.open(CACHE_NAME).then(cache => cache.put(request, copy)).catch(() => {});
+            caches.open(CACHE_NAME).then(cache => cache.put(request, copy)).catch(() => { });
           }
           return response;
         })

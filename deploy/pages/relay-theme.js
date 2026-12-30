@@ -2,25 +2,31 @@
 (() => {
   'use strict';
   const STORAGE_KEY = 'cellar-relay-theme';
+  const THEMES = ['dark', 'midnight', 'light'];
+  const LABELS = { dark: 'Dark', midnight: 'Midnight', light: 'Light' };
+  const META_COLORS = { dark: '#090d16', midnight: '#060c1a', light: '#f4f7fa' };
   const root = document.documentElement;
 
   const getPreferred = () => {
     try {
       const saved = window.localStorage.getItem(STORAGE_KEY);
-      if (saved === 'light' || saved === 'dark') return saved;
+      if (THEMES.includes(saved)) return saved;
     } catch { /* ignore */ }
     return 'dark';
   };
 
   const apply = (theme) => {
-    root.setAttribute('data-relay-theme', theme);
-    root.style.colorScheme = theme;
+    const safe = THEMES.includes(theme) ? theme : 'dark';
+    root.setAttribute('data-relay-theme', safe);
+    root.style.colorScheme = safe === 'light' ? 'light' : 'dark';
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', theme === 'light' ? '#f4f7fa' : '#090d16');
+    if (meta) meta.setAttribute('content', META_COLORS[safe]);
     const btn = document.getElementById('relay-theme-toggle');
     if (btn) {
-      btn.setAttribute('aria-label', theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
-      btn.textContent = theme === 'dark' ? 'Light' : 'Dark';
+      const next = THEMES[(THEMES.indexOf(safe) + 1) % THEMES.length];
+      btn.setAttribute('aria-label', `Theme: ${LABELS[safe]}. Click to switch to ${LABELS[next]}`);
+      btn.title = `Theme: ${LABELS[safe]} (click for ${LABELS[next]})`;
+      btn.textContent = LABELS[safe];
     }
   };
 
@@ -31,7 +37,8 @@
     if (btn) {
       apply(root.getAttribute('data-relay-theme') || getPreferred());
       btn.addEventListener('click', () => {
-        const next = (root.getAttribute('data-relay-theme') || 'dark') === 'dark' ? 'light' : 'dark';
+        const current = root.getAttribute('data-relay-theme') || 'dark';
+        const next = THEMES[(THEMES.indexOf(current) + 1) % THEMES.length];
         try { window.localStorage.setItem(STORAGE_KEY, next); } catch { /* ignore */ }
         apply(next);
       });

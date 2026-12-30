@@ -12,6 +12,7 @@ test('Relay pages, PWA assets, SDK modules, and Products integration are built c
     'relay-offline.html',
     'relay.css',
     'relay-theme.js',
+    'relay-privacy.js',
     'relay-icon.svg',
     'relay-manifest.webmanifest',
     'relay-sw.js',

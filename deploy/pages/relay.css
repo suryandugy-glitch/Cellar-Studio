@@ -33,6 +33,22 @@
 }
 
 html[data-relay-theme="dark"] { color-scheme: dark !important; }
+html[data-relay-theme="midnight"] {
+  color-scheme: dark !important;
+  --r-bg: #050a18;
+  --r-bg-elev: #081226;
+  --r-surface: #0b1933;
+  --r-surface-2: #102344;
+  --r-border: #1e3761;
+  --r-border-strong: #2d4d82;
+  --r-ink: #e8f1ff;
+  --r-muted: #93b0db;
+  --r-dim: #6482b0;
+  --r-emerald: #22d3ee;
+  --r-emerald-bg: rgba(34, 211, 238, 0.14);
+  --r-cyan: #38bdf8;
+  --r-cyan-bg: rgba(56, 189, 248, 0.15);
+}
 html[data-relay-theme="light"] {
   color-scheme: light !important;
   --r-bg: #f4f7fa;
@@ -83,12 +99,99 @@ body.relay-standalone {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Hide Cellar Studio injected widgets if hosted alongside Studio build */
+/* Strictly suppress ALL Cellar Studio injected overlays so ZERO elements collide on cellar-csv.vercel.app */
 body.relay-standalone .studio-theme-picker,
+body.relay-standalone .site-account,
+body.relay-standalone .site-assistant-launch,
+body.relay-standalone .site-assistant,
+body.relay-standalone .studio-cookie-banner,
+body.relay-standalone .studio-privacy-dialog,
+body.relay-standalone .studio-site-footer,
 body.relay-standalone .cellar-assistant-fab,
 body.relay-standalone .cellar-assistant,
 body.relay-standalone .studio-account-widget {
   display: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+/* Native Relay Cookie & Privacy Center */
+.r-cookie-banner {
+  position: fixed;
+  left: 18px;
+  bottom: 18px;
+  z-index: 480;
+  width: min(410px, calc(100vw - 36px));
+  padding: 18px;
+  border-radius: var(--r-radius);
+  border: 1px solid var(--r-border-strong);
+  background: color-mix(in srgb, var(--r-surface) 96%, transparent);
+  backdrop-filter: blur(14px);
+  box-shadow: var(--r-shadow);
+  color: var(--r-ink);
+}
+.r-cookie-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.r-cookie-banner p {
+  margin: 0 0 13px;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: var(--r-muted);
+}
+.r-cookie-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.r-privacy-modal { width: min(500px, 100%); }
+.r-privacy-list { display: grid; gap: 10px; }
+.r-privacy-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: var(--r-radius-sm);
+  border: 1px solid var(--r-border);
+  background: var(--r-surface-2);
+  cursor: pointer;
+}
+.r-privacy-row strong { display: block; font-size: 0.9rem; margin-bottom: 3px; }
+.r-privacy-row small { display: block; font-size: 0.79rem; color: var(--r-muted); line-height: 1.45; }
+.r-privacy-row input[type="checkbox"] { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--r-emerald); flex-shrink: 0; }
+
+/* Specular accent line on featured cards */
+.relay-card-accent { position: relative; overflow: hidden; }
+.relay-card-accent::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--r-cyan), var(--r-emerald), transparent);
+}
+
+/* Cookie settings button in footer */
+.r-footer-btn {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.r-footer-btn:hover { color: var(--r-ink); }
+
+@media (max-width: 540px) {
+  .r-cookie-banner { left: 12px; right: 12px; bottom: 12px; width: auto; padding: 15px; }
+  .r-cookie-actions .relay-btn { flex: 1 1 auto; }
 }
 
 body.relay-standalone [hidden] { display: none !important; }
@@ -279,6 +382,7 @@ body.relay-standalone code {
   color: #052e16 !important;
   font-weight: 700;
 }
+html[data-relay-theme="midnight"] .relay-btn-primary { color: #041926 !important; }
 html[data-relay-theme="light"] .relay-btn-primary { color: #ffffff !important; }
 .relay-btn-primary:hover:not(:disabled) {
   filter: brightness(1.08);

@@ -15,6 +15,7 @@
   <link rel="manifest" href="./relay-manifest.webmanifest">
   <link rel="stylesheet" href="./relay.css">
   <script src="./relay-theme.js"></script>
+  <script src="./relay-privacy.js" defer></script>
   <script type="module" src="./relay-landing.js"></script>
 </head>
 
@@ -26,7 +27,7 @@
       <a class="r-brand" href="./relay.html" aria-label="Cellar Relay home">
         <img src="./relay-icon.svg" width="30" height="30" alt="">
         <span>Cellar Relay</span>
-        <span class="r-brand-tag">v2.0</span>
+        <span class="r-brand-tag">v2.1</span>
       </a>
       <nav class="r-nav" id="relay-nav" aria-label="Primary navigation">
         <a href="./relay.html" aria-current="page">Overview</a>
@@ -349,6 +350,7 @@ await relay.submit({
         <a href="./relay-app.html#sdk">SDK</a>
         <a href="https://github.com/suryandugy-glitch/Cellar-Relay">Source (GitHub)</a>
         <a href="https://cellar-csv.vercel.app/products.html">All Cellar Studio Products</a>
+        <button type="button" class="r-footer-btn" data-open-relay-privacy>Cookie settings</button>
       </div>
     </div>
   </footer>
