@@ -1,13 +1,13 @@
 /**
  * Cellar Relay — Optional Opt-In AI Assistant Endpoint
  *
- * Strictly opt-in: answers questions using OpenRouter or Vercel AI Gateway
- * ONLY when a server-side API key is configured. Falls back cleanly and
- * honestly to the local rules-based answer engine (mode: "local-fallback").
- * Never persists prompts or logs user text.
+ * Strictly opt-in: answers questions using Anthropic Claude, OpenRouter, or
+ * Vercel AI Gateway ONLY when a server-side API key is configured. Falls back
+ * cleanly and honestly to the local rules-based answer engine
+ * (mode: "local-fallback"). Never persists prompts or logs user text.
  */
 import { createRateLimiter, getClientKey, resolveAllowedOrigin } from '../../server/relay-store.mjs';
-import { answerLocalQuestion } from '../../public/relay/relay-ai.js';
+import { answerLocalQuestion } from '../../deploy/pages/relay/relay-ai.js';
 
 const limiter = createRateLimiter({ maxRequests: 25, windowMs: 60000 });
 const MAX_BODY = 8192;
