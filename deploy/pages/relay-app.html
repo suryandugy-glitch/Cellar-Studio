@@ -27,7 +27,7 @@
       <a class="r-brand" href="./relay.html" aria-label="Cellar Relay overview">
         <img src="./relay-icon.svg" width="30" height="30" alt="">
         <span>Cellar Relay</span>
-        <span class="r-brand-tag">v1.0</span>
+        <span class="r-brand-tag">v2.0</span>
       </a>
       <nav class="r-nav" id="relay-nav" aria-label="Primary navigation">
         <a href="./relay.html">Overview</a>
@@ -61,6 +61,7 @@
         <strong style="display:block;margin-bottom:5px">Local-First Privacy</strong>
         <p class="r-small r-muted" style="margin:0 0 9px">Drafts stay in this browser’s IndexedDB. Passwords, OTPs, and payment fields are excluded by default.</p>
         <span class="relay-badge" id="sidebar-persistence-badge">Checking API…</span>
+        <span class="relay-badge relay-badge-info" id="sidebar-tabs-badge" style="margin-top:6px">1 tab open</span>
         <p class="r-small r-muted" style="margin:9px 0 0;font-size:0.75rem">Shortcuts: <code>Ctrl+K</code> palette · <code>Ctrl+S</code> save · <code>Alt+1–7</code> tabs</p>
       </div>
     </aside>
@@ -96,6 +97,7 @@
               <span id="ov-success-rate">Success: —</span>
               <span id="ov-checked">Last check: —</span>
               <span id="ov-browser-online">Browser flag: —</span>
+              <span id="ov-conn-info" hidden>Link: —</span>
             </div>
             <div class="r-sparkline" id="ov-sparkline" role="img" aria-label="Recent network probe latency bars"></div>
             <div class="r-signal-wrap" id="ov-signal-wrap" data-flow-state="online" style="margin-top:12px">
@@ -168,6 +170,7 @@
             <button type="button" class="relay-btn relay-btn-sm" id="drafts-import-btn">Import JSON</button>
             <input type="file" id="drafts-import-input" accept=".json,application/json" hidden>
             <button type="button" class="relay-btn relay-btn-sm" id="drafts-export-json">Export JSON</button>
+            <button type="button" class="relay-btn relay-btn-sm" id="drafts-export-md">Export MD</button>
             <button type="button" class="relay-btn relay-btn-sm" id="drafts-export-txt">Export TXT</button>
           </div>
         </div>
@@ -196,6 +199,8 @@
           <div><span class="relay-kicker">Persistent state machine</span><h1>Submission Queue</h1></div>
           <div class="relay-actions">
             <button type="button" class="relay-btn relay-btn-sm relay-btn-primary" id="queue-flush-btn">Retry eligible items</button>
+            <button type="button" class="relay-btn relay-btn-sm" id="queue-retry-failed-btn">Retry all failed</button>
+            <button type="button" class="relay-btn relay-btn-sm" id="queue-export-csv-btn">Export CSV</button>
             <button type="button" class="relay-btn relay-btn-sm" id="queue-clear-completed-btn">Clear completed</button>
             <button type="button" class="relay-btn relay-btn-sm" id="queue-refresh-btn">Refresh</button>
           </div>
@@ -282,6 +287,18 @@
           </form>
         </article>
         <article class="relay-card">
+          <div class="relay-card-head"><div><span class="relay-kicker">Optional Web Crypto API</span><h3>Client-Side Encryption Vault (AES-GCM-256)</h3></div><span class="relay-badge relay-badge-success">PBKDF2 · 120k</span></div>
+          <p class="r-small r-muted">Encrypt sensitive text client-side with a passphrase before saving or exporting. Your passphrase never leaves memory or this device. Forgetting the passphrase makes ciphertext unrecoverable.</p>
+          <div class="relay-field" style="margin-top:10px"><label for="vault-pass">Passphrase (min 6 chars)</label><input id="vault-pass" type="password" autocomplete="new-password" placeholder="Enter a strong passphrase"></div>
+          <div class="relay-field"><label for="vault-text">Plaintext or Encrypted JSON Envelope</label><textarea id="vault-text" rows="4" placeholder="Paste text to encrypt, or paste an encrypted JSON envelope to decrypt…"></textarea></div>
+          <div class="relay-actions">
+            <button type="button" class="relay-btn relay-btn-primary" id="vault-encrypt-btn">Encrypt (AES-GCM)</button>
+            <button type="button" class="relay-btn" id="vault-decrypt-btn">Decrypt envelope</button>
+            <button type="button" class="relay-btn" id="vault-copy-btn">Copy output</button>
+          </div>
+          <p class="r-small r-muted" id="vault-status" role="status" style="margin:10px 0 0">Ready.</p>
+        </article>
+        <article class="relay-card">
           <div class="relay-card-head"><div><span class="relay-kicker">Storage</span><h3>Local Storage Overview</h3></div><span class="relay-badge" id="storage-kind-badge">IndexedDB</span></div>
           <p class="r-small r-muted" id="storage-usage-text">Calculating usage…</p>
           <p class="r-small r-muted">Local browser storage can be cleared by the browser or OS and is not claimed to be encrypted at rest.</p>
@@ -353,6 +370,18 @@ const result = await relay.submit({
             <div class="relay-field"><label for="calc-max">Max retries</label><input id="calc-max" type="number" min="1" max="10" step="1" value="5"></div>
           </div>
           <div class="relay-table-wrap"><table class="relay-table"><thead><tr><th>Attempt</th><th>Min delay (jitter)</th><th>Max delay (exp)</th><th>Cumulative max</th></tr></thead><tbody id="calc-tbody"></tbody></table></div>
+        </article>
+        <article class="relay-card">
+          <div class="relay-card-head"><div><span class="relay-kicker">Developer tools</span><h3>Idempotency Key &amp; SHA-256 Hash Verifier</h3></div></div>
+          <p class="r-small r-muted">Generate valid <code>Idempotency-Key</code> values and compute canonical SHA-256 hashes matching <code>api/relay/submit.mjs</code>.</p>
+          <div class="relay-field-row" style="margin-top:10px">
+            <div class="relay-field"><label for="tool-key-input">Idempotency Key</label><input id="tool-key-input" type="text" placeholder="rlk_..."></div>
+            <div class="relay-field" style="align-content:end"><div class="relay-actions"><button type="button" class="relay-btn relay-btn-sm relay-btn-primary" id="tool-gen-key">Generate key</button><button type="button" class="relay-btn relay-btn-sm" id="tool-validate-key">Validate</button><button type="button" class="relay-btn relay-btn-sm" id="tool-copy-key">Copy</button></div></div>
+          </div>
+          <p class="r-small r-muted" id="tool-key-status" style="margin:0 0 12px"></p>
+          <div class="relay-field"><label for="tool-hash-input">JSON Payload to hash</label><textarea id="tool-hash-input" rows="3" spellcheck="false">{"name":"Maya","message":"Hello"}</textarea></div>
+          <div class="relay-actions"><button type="button" class="relay-btn relay-btn-sm relay-btn-primary" id="tool-hash-btn">Compute canonical SHA-256</button></div>
+          <p class="relay-item-note r-mono" id="tool-hash-output" style="margin-top:10px;overflow-wrap:anywhere" hidden></p>
         </article>
       </section>
     </div>

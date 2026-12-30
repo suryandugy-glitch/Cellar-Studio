@@ -83,6 +83,14 @@ export class NetworkMonitor {
       minLatencyMs: latencies.length ? Math.min(...latencies) : null,
       maxLatencyMs: latencies.length ? Math.max(...latencies) : null,
     };
+    const conn = globalThis.navigator?.connection || globalThis.navigator?.mozConnection || globalThis.navigator?.webkitConnection;
+    const connectionInfo = conn ? {
+      effectiveType: conn.effectiveType || null,
+      downlinkMbps: typeof conn.downlink === 'number' ? conn.downlink : null,
+      rttMs: typeof conn.rtt === 'number' ? conn.rtt : null,
+      saveData: Boolean(conn.saveData),
+    } : null;
+
     return {
       status: effectiveState,
       realStatus: this.state,
@@ -94,6 +102,7 @@ export class NetworkMonitor {
       persistence: this.lastPersistence,
       online: effectiveState !== NETWORK_STATES.OFFLINE,
       browserOnline: typeof globalThis.navigator?.onLine === 'boolean' ? globalThis.navigator.onLine : true,
+      connectionInfo,
       stats,
       history: this.history.slice(-16),
     };

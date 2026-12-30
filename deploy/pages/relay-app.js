@@ -1,4 +1,17 @@
-import { CellarRelay, SIMULATION_PRESETS, STATE_META, SUBMISSION_STATES, DRAFT_TEMPLATES, calculateBackoffMs } from './relay/relay-client.js';
+import {
+  CellarRelay,
+  SIMULATION_PRESETS,
+  STATE_META,
+  SUBMISSION_STATES,
+  DRAFT_TEMPLATES,
+  calculateBackoffMs,
+  canonicalize,
+  generateId,
+  hashPayload,
+  isValidIdempotencyKey,
+  encryptText,
+  decryptText,
+} from './relay/relay-client.js';
 
 const relay = new CellarRelay({
   applicationId: 'cellar-relay-web',
@@ -190,6 +203,19 @@ function renderNetworkUI(snapshot) {
   el('ov-success-rate').textContent = `Success: ${snapshot.stats?.successRate !== null && snapshot.stats?.successRate !== undefined ? `${snapshot.stats.successRate}%` : '—'}`;
   el('ov-checked').textContent = `Last check: ${snapshot.lastCheckedAt ? formatClock(snapshot.lastCheckedAt) : '—'}`;
   el('ov-browser-online').textContent = `Browser flag: ${snapshot.browserOnline ? 'online' : 'offline'}`;
+  const connEl = el('ov-conn-info');
+  if (connEl) {
+    if (snapshot.connectionInfo?.effectiveType) {
+      connEl.hidden = false;
+      const parts = [snapshot.connectionInfo.effectiveType.toUpperCase()];
+      if (snapshot.connectionInfo.downlinkMbps) parts.push(`${snapshot.connectionInfo.downlinkMbps} Mbps`);
+      if (snapshot.connectionInfo.rttMs) parts.push(`RTT ${snapshot.connectionInfo.rttMs}ms`);
+      if (snapshot.connectionInfo.saveData) parts.push('Save-Data');
+      connEl.textContent = `Link: ${parts.join(' · ')}`;
+    } else {
+      connEl.hidden = true;
+    }
+  }
   const ovSig = el('ov-signal-wrap');
   if (ovSig) ovSig.setAttribute('data-flow-state', snapshot.status);
 
@@ -716,10 +742,123 @@ async function init() {
     downloadFile('cellar-relay-recovery.txt', await relay.recovery.exportAllAsText(), 'text/plain;charset=utf-8');
     showToast('Exported drafts and submissions as TXT.');
   };
+  const exportMd = async () => {
+    downloadFile('cellar-relay-drafts.md', await relay.recovery.exportAllAsMarkdown(), 'text/markdown;charset=utf-8');
+    showToast('Exported drafts as Markdown (.md).');
+  };
+  const exportCsv = async () => {
+    downloadFile('cellar-relay-queue.csv', await relay.recovery.exportQueueAsCSV(), 'text/csv;charset=utf-8');
+    showToast('Exported queue history as CSV.');
+  };
   el('drafts-export-json').addEventListener('click', exportJson);
+  el('drafts-export-md')?.addEventListener('click', exportMd);
   el('drafts-export-txt').addEventListener('click', exportTxt);
+  el('queue-export-csv-btn')?.addEventListener('click', exportCsv);
   el('rc-export-json').addEventListener('click', exportJson);
   el('rc-export-txt').addEventListener('click', exportTxt);
+
+  el('queue-retry-failed-btn')?.addEventListener('click', async () => {
+    const items = await relay.queue.getAll();
+    const failed = items.filter(i => i.status === SUBMISSION_STATES.FAILED);
+    if (!failed.length) { showToast('No failed items to retry.'); return; }
+    for (const item of failed) await relay.queue.manualRetry(item.id);
+    await refreshAll();
+    showToast(`Retried ${failed.length} failed item(s).`);
+  });
+
+  // AES-GCM-256 Client-Side Encryption Vault
+  el('vault-encrypt-btn')?.addEventListener('click', async () => {
+    const pass = el('vault-pass').value;
+    const text = el('vault-text').value;
+    if (!text) { el('vault-status').textContent = 'Enter text to encrypt.'; return; }
+    try {
+      const env = await encryptText(text, pass);
+      el('vault-text').value = JSON.stringify(env, null, 2);
+      el('vault-status').textContent = 'Encrypted with AES-GCM-256 + PBKDF2 (120,000 iterations). Passphrase is not stored.';
+      showToast('Text encrypted locally.');
+    } catch (error) {
+      el('vault-status').textContent = error.message;
+    }
+  });
+  el('vault-decrypt-btn')?.addEventListener('click', async () => {
+    const pass = el('vault-pass').value;
+    const raw = el('vault-text').value;
+    try {
+      const env = JSON.parse(raw);
+      el('vault-text').value = await decryptText(env, pass);
+      el('vault-status').textContent = 'Decrypted successfully in local memory.';
+      showToast('Envelope decrypted.');
+    } catch (error) {
+      el('vault-status').textContent = error.message;
+    }
+  });
+  el('vault-copy-btn')?.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(el('vault-text').value);
+      showToast('Vault output copied.');
+    } catch {
+      showToast('Copy manually from the text area.');
+    }
+  });
+
+  // Idempotency Key Generator & SHA-256 Hash Verifier
+  el('tool-gen-key')?.addEventListener('click', () => {
+    el('tool-key-input').value = generateId('rlk');
+    el('tool-key-status').textContent = 'Valid generated key ready.';
+  });
+  el('tool-validate-key')?.addEventListener('click', () => {
+    const val = el('tool-key-input').value.trim();
+    el('tool-key-status').textContent = isValidIdempotencyKey(val)
+      ? 'Valid Idempotency-Key (accepted by /api/relay/submit).'
+      : 'Invalid: use 8–128 characters matching [A-Za-z0-9_.:-].';
+  });
+  el('tool-copy-key')?.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(el('tool-key-input').value.trim());
+      showToast('Idempotency key copied.');
+    } catch { showToast('Copy manually.'); }
+  });
+  el('tool-hash-btn')?.addEventListener('click', async () => {
+    const out = el('tool-hash-output');
+    try {
+      const obj = JSON.parse(el('tool-hash-input').value);
+      const digest = await hashPayload(obj);
+      out.textContent = `canonical: ${canonicalize(obj)}\nsha256: ${digest}`;
+      out.hidden = false;
+    } catch (error) {
+      out.textContent = `Invalid JSON: ${error.message}`;
+      out.hidden = false;
+    }
+  });
+
+  // Multi-tab live presence badge via BroadcastChannel heartbeats
+  if (typeof BroadcastChannel === 'function') {
+    const presence = new BroadcastChannel('cellar-relay-presence');
+    const peers = new Map();
+    const myId = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const updateBadge = () => {
+      const now = Date.now();
+      for (const [id, ts] of peers.entries()) {
+        if (now - ts > 8000) peers.delete(id);
+      }
+      const total = peers.size + 1;
+      const badge = el('sidebar-tabs-badge');
+      if (badge) badge.textContent = total === 1 ? '1 tab active' : `${total} tabs synced`;
+    };
+    presence.onmessage = e => {
+      if (e.data?.id && e.data.id !== myId) {
+        if (e.data.type === 'bye') peers.delete(e.data.id);
+        else peers.set(e.data.id, Date.now());
+        updateBadge();
+      }
+    };
+    const ping = () => { presence.postMessage({ type: 'ping', id: myId }); updateBadge(); };
+    ping();
+    setInterval(ping, 4000);
+    window.addEventListener('pagehide', () => {
+      try { presence.postMessage({ type: 'bye', id: myId }); presence.close(); } catch { /* ignore */ }
+    });
+  }
 
   // Queue tab
   el('queue-flush-btn').addEventListener('click', async () => {

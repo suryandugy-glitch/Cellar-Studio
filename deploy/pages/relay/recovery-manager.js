@@ -178,4 +178,58 @@ export class RecoveryManager {
     }
     return { imported, skipped };
   }
+
+  async exportAllAsMarkdown() {
+    const drafts = await this.draftManager.getDrafts();
+    const sections = [
+      '# Cellar Relay Draft Export',
+      '',
+      `> Exported: ${new Date().toISOString()} · Drafts: ${drafts.length}`,
+      '',
+    ];
+    for (const d of drafts) {
+      sections.push(`## ${d.pinned ? '★ ' : ''}${d.title || 'Untitled'}`);
+      sections.push(`- **Form:** \`${d.formId || 'default'}\` · **Saved:** ${d.updatedAt || d.createdAt || 'unknown'}`);
+      if (Array.isArray(d.tags) && d.tags.length) {
+        sections.push(`- **Tags:** ${d.tags.map(t => `\`#${t}\``).join(' ')}`);
+      }
+      sections.push('');
+      for (const [k, v] of Object.entries(d.fields || {})) {
+        sections.push(`**${k}:**`);
+        sections.push('');
+        sections.push(String(v || ''));
+        sections.push('');
+      }
+      sections.push('---', '');
+    }
+    return sections.join('\n').trim() + '\n';
+  }
+
+  /**
+   * Export queue & delivery history as CSV with spreadsheet formula-injection neutralization.
+   */
+  async exportQueueAsCSV() {
+    const items = await this.queueManager.getAll();
+    const cell = value => {
+      let s = String(value ?? '');
+      // Prevent Excel/Sheets formula injection (=, +, -, @, tab, CR)
+      if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+      return `"${s.replace(/"/g, '""')}"`;
+    };
+    const header = ['operation_id', 'idempotency_key', 'form_id', 'priority', 'status', 'retry_count', 'safe_to_retry', 'persistence', 'receipt_id', 'updated_at', 'last_error'].join(',');
+    const rows = items.map(item => [
+      item.operationId,
+      item.idempotencyKey,
+      item.formId,
+      item.priority || 'normal',
+      item.status,
+      item.retryCount || 0,
+      item.safeToRetry ? 'true' : 'false',
+      item.receipt?.persistence || '',
+      item.receipt?.receiptId || '',
+      item.updatedAt || item.createdAt || '',
+      item.lastError || '',
+    ].map(cell).join(','));
+    return [header, ...rows].join('\n') + '\n';
+  }
 }

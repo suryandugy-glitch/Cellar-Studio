@@ -31,6 +31,7 @@ export { hashPayload, canonicalize, generateId, isValidIdempotencyKey } from './
 export { calculateBackoffMs, parseRetryAfterMs, classifyOutcome } from './retry-engine.js';
 export { IndexedDBAdapter, MemoryStorageAdapter, RelayStorageError } from './indexeddb-adapter.js';
 export { DRAFT_TEMPLATES } from './draft-manager.js';
+export { isVaultSupported, encryptText, decryptText } from './crypto-vault.js';
 
 const SETTINGS_RECORD_ID = 'relay-settings';
 

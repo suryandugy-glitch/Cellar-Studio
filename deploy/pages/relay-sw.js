@@ -3,7 +3,7 @@
  * Caches ONLY static application shell assets. Never caches /api/* requests.
  */
 
-const CACHE_NAME = 'cellar-relay-shell-v6';
+const CACHE_NAME = 'cellar-relay-shell-v7';
 const APP_SHELL = [
   './relay.html',
   './relay-app.html',
@@ -15,6 +15,7 @@ const APP_SHELL = [
   './relay-landing.js',
   './relay-app.js',
   './relay/relay-client.js',
+  './relay/crypto-vault.js',
   './relay/relay-state-machine.js',
   './relay/sensitive-fields.js',
   './relay/idempotency-manager.js',
