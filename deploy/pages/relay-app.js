@@ -974,7 +974,7 @@ async function init() {
     { label: 'Probe network health now', hint: 'Action', run: () => relay.network.probe('command-palette').then(() => showToast('Network probe completed.')) },
     { label: 'Flush safe queue', hint: 'Action', run: () => relay.flushQueue().then(r => { refreshAll(); showToast(`Processed ${r.length} eligible item(s).`); }) },
     { label: 'Toggle Bad-Network Mode', hint: 'Toggle', run: () => toggleBadNet(!relay.settings.badNetworkMode) },
-    { label: 'Toggle Dark / Midnight / Light theme', hint: 'Theme', run: () => el('relay-theme-toggle')?.click() },
+    { label: 'Toggle Dark / Midnight / Light / Minimal theme', hint: 'Theme', run: () => el('relay-theme-toggle')?.click() },
     { label: 'Cookie & privacy settings', hint: 'Privacy', run: () => window.cellarRelayPrivacy?.open?.() },
     { label: 'Create new standalone draft', hint: 'Draft', run: () => el('new-draft-btn')?.click() },
     { label: 'Export recovery backup (JSON)', hint: 'Export', run: exportJson },

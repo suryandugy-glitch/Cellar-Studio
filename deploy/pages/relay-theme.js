@@ -2,9 +2,9 @@
 (() => {
   'use strict';
   const STORAGE_KEY = 'cellar-relay-theme';
-  const THEMES = ['dark', 'midnight', 'light'];
-  const LABELS = { dark: 'Dark', midnight: 'Midnight', light: 'Light' };
-  const META_COLORS = { dark: '#090d16', midnight: '#060c1a', light: '#f4f7fa' };
+  const THEMES = ['dark', 'midnight', 'light', 'minimal'];
+  const LABELS = { dark: 'Dark', midnight: 'Midnight', light: 'Light', minimal: 'Minimal' };
+  const META_COLORS = { dark: '#090d16', midnight: '#060c1a', light: '#f4f7fa', minimal: '#fafafa' };
   const root = document.documentElement;
 
   const getPreferred = () => {
@@ -18,7 +18,7 @@
   const apply = (theme) => {
     const safe = THEMES.includes(theme) ? theme : 'dark';
     root.setAttribute('data-relay-theme', safe);
-    root.style.colorScheme = safe === 'light' ? 'light' : 'dark';
+    root.style.colorScheme = (safe === 'light' || safe === 'minimal') ? 'light' : 'dark';
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', META_COLORS[safe]);
     const btn = document.getElementById('relay-theme-toggle');
