@@ -7,6 +7,8 @@ Cellar Relay is a free, local-first offline productivity and network resilience 
 
 ## Quick Links
 
+- Separate product repository: `https://github.com/suryandugy-glitch/Cellar-Relay`
+- Main studio repository: `https://github.com/suryandugy-glitch/Cellar-Studio`
 - Product landing page: `/relay.html`
 - Web application: `/relay-app.html`
 - Offline fallback page: `/relay-offline.html`
