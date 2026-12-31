@@ -1,10 +1,11 @@
 /**
  * Cellar Relay — Optional Opt-In AI Assistant Endpoint
  *
- * Strictly opt-in: answers questions using Anthropic Claude, OpenRouter, or
- * Vercel AI Gateway ONLY when a server-side API key is configured. Falls back
- * cleanly and honestly to the local rules-based answer engine
- * (mode: "local-fallback"). Never persists prompts or logs user text.
+ * Strictly opt-in: answers questions using Anthropic Claude, OpenAI, Groq,
+ * Google Gemini, OpenRouter, or Vercel AI Gateway ONLY when a server-side
+ * API key is configured. Falls back cleanly and honestly to the local
+ * rules-based answer engine (mode: "local-fallback"). Never persists prompts
+ * or logs user text.
  */
 import { createRateLimiter, getClientKey, resolveAllowedOrigin } from '../../server/relay-store.mjs';
 import { answerLocalQuestion } from '../../deploy/pages/relay/relay-ai.js';
@@ -32,12 +33,32 @@ async function readBody(req) {
   }
   if (typeof raw === 'string' || Buffer.isBuffer(raw)) {
     if (Buffer.byteLength(raw) > MAX_BODY) throw Object.assign(new Error('Question too large.'), { status: 413 });
-    raw = JSON.parse(raw.toString('utf8'));
+    try {
+      raw = JSON.parse(raw.toString('utf8'));
+    } catch {
+      throw Object.assign(new Error('Malformed JSON body.'), { status: 400 });
+    }
   }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     throw Object.assign(new Error('Expected JSON object.'), { status: 400 });
   }
   return raw;
+}
+
+function selectProvider(env) {
+  const anthropicKey = env.ANTHROPIC_API_KEY?.trim();
+  if (anthropicKey) return { id: 'anthropic', key: anthropicKey, model: env.CELLAR_RELAY_AI_MODEL?.trim() || 'claude-sonnet-4-20250514' };
+  const openaiKey = env.OPENAI_API_KEY?.trim();
+  if (openaiKey) return { id: 'openai', key: openaiKey, endpoint: 'https://api.openai.com/v1/chat/completions', model: env.CELLAR_RELAY_AI_MODEL?.trim() || 'gpt-4o-mini' };
+  const groqKey = env.GROQ_API_KEY?.trim();
+  if (groqKey) return { id: 'groq', key: groqKey, endpoint: 'https://api.groq.com/openai/v1/chat/completions', model: env.CELLAR_RELAY_AI_MODEL?.trim() || 'llama-3.1-8b-instant' };
+  const geminiKey = env.GEMINI_API_KEY?.trim();
+  if (geminiKey) return { id: 'gemini', key: geminiKey, model: env.CELLAR_RELAY_AI_MODEL?.trim() || 'gemini-2.0-flash' };
+  const openRouterKey = env.OPENROUTER_API_KEY?.trim();
+  if (openRouterKey) return { id: 'openrouter', key: openRouterKey, endpoint: 'https://openrouter.ai/api/v1/chat/completions', model: env.CELLAR_RELAY_AI_MODEL?.trim() || 'openrouter/free' };
+  const gatewayKey = env.AI_GATEWAY_API_KEY?.trim();
+  if (gatewayKey) return { id: 'vercel-ai-gateway', key: gatewayKey, endpoint: 'https://ai-gateway.vercel.sh/v1/chat/completions', model: env.CELLAR_RELAY_AI_MODEL?.trim() || 'openai/gpt-4o-mini' };
+  return null;
 }
 
 export function buildAiHandler({ env = process.env, fetchImpl = globalThis.fetch, rateLimiter = limiter } = {}) {
@@ -87,53 +108,52 @@ export function buildAiHandler({ env = process.env, fetchImpl = globalThis.fetch
       queueCount: Number(body.context.queueCount) || 0,
     } : {};
 
-    const anthropicKey = env.ANTHROPIC_API_KEY?.trim();
-    const openRouterKey = env.OPENROUTER_API_KEY?.trim();
-    const gatewayKey = env.AI_GATEWAY_API_KEY?.trim();
-
-    if (!anthropicKey && !openRouterKey && !gatewayKey) {
+    const provider = selectProvider(env);
+    if (!provider) {
       const local = answerLocalQuestion(question, context);
       return sendJson(res, 200, { ok: true, mode: 'local-fallback', provider: 'relay-local-engine', reply: local.reply });
     }
 
-    const systemPrompt = 'You are Relay Intelligence, a concise engineering assistant for Cellar Relay (offline-first draft recovery, IndexedDB, network health monitoring, idempotent queues with SHA-256 hashing, AES-GCM-256 vault, CLI, OpenAPI). Be honest about browser limits. Never invent features or claim encryption unless using the AES-GCM vault.';
+    const systemPrompt = 'You are Relay Intelligence, a concise engineering assistant for Cellar Relay (offline-first draft recovery, IndexedDB, network health monitoring, idempotent single/batch queues with SHA-256 hashing, AES-GCM-256 vault, transfer capsules, CLI, OpenAPI). Be honest about browser limits. Never invent features or claim encryption unless using the AES-GCM vault or encrypted capsule.';
     const userPrompt = `${question}\n\n(Optional non-sensitive metadata: network=${context.networkStatus || 'unknown'}, drafts=${context.draftCount}, queue=${context.queueCount})`;
 
     try {
       let response;
-      let provider;
-      if (anthropicKey) {
-        provider = 'anthropic';
-        const model = env.CELLAR_RELAY_AI_MODEL?.trim() || 'claude-sonnet-4-20250514';
+      if (provider.id === 'anthropic') {
         response = await fetchImpl('https://api.anthropic.com/v1/messages', {
           method: 'POST',
           headers: {
-            'x-api-key': anthropicKey,
+            'x-api-key': provider.key,
             'anthropic-version': '2023-06-01',
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            model,
+            model: provider.model,
             max_tokens: 400,
             system: systemPrompt,
             messages: [{ role: 'user', content: userPrompt }],
           }),
         });
+      } else if (provider.id === 'gemini') {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(provider.model)}:generateContent?key=${encodeURIComponent(provider.key)}`;
+        response = await fetchImpl(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemPrompt }] },
+            contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+            generationConfig: { maxOutputTokens: 400, temperature: 0.2 },
+          }),
+        });
       } else {
-        provider = openRouterKey ? 'openrouter' : 'vercel-ai-gateway';
-        const endpoint = openRouterKey
-          ? 'https://openrouter.ai/api/v1/chat/completions'
-          : 'https://ai-gateway.vercel.sh/v1/chat/completions';
-        const apiKey = openRouterKey || gatewayKey;
-        const model = env.CELLAR_RELAY_AI_MODEL?.trim() || (openRouterKey ? 'openrouter/free' : 'openai/gpt-4o-mini');
-        response = await fetchImpl(endpoint, {
+        response = await fetchImpl(provider.endpoint, {
           method: 'POST',
           headers: {
-            Authorization: `Bearer ${apiKey}`,
+            Authorization: `Bearer ${provider.key}`,
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            model,
+            model: provider.model,
             max_tokens: 400,
             temperature: 0.2,
             messages: [
@@ -148,14 +168,16 @@ export function buildAiHandler({ env = process.env, fetchImpl = globalThis.fetch
         return sendJson(res, 200, { ok: true, mode: 'local-fallback', provider: 'relay-local-engine', reply: local.reply });
       }
       const data = await response.json();
-      const reply = provider === 'anthropic'
+      const reply = provider.id === 'anthropic'
         ? data?.content?.[0]?.text?.trim()
-        : data?.choices?.[0]?.message?.content?.trim();
+        : provider.id === 'gemini'
+          ? data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim()
+          : data?.choices?.[0]?.message?.content?.trim();
       if (!reply) {
         const local = answerLocalQuestion(question, context);
         return sendJson(res, 200, { ok: true, mode: 'local-fallback', provider: 'relay-local-engine', reply: local.reply });
       }
-      return sendJson(res, 200, { ok: true, mode: 'cloud', provider, reply });
+      return sendJson(res, 200, { ok: true, mode: 'cloud', provider: provider.id, reply });
     } catch {
       const local = answerLocalQuestion(question, context);
       return sendJson(res, 200, { ok: true, mode: 'local-fallback', provider: 'relay-local-engine', reply: local.reply });
