@@ -159,8 +159,8 @@
               <input id="ov-bad-net-toggle" type="checkbox">
             </label>
             <div class="relay-actions" style="margin-top:12px">
-              <button type="button" class="relay-btn relay-btn-sm relay-btn-primary" id="ov-install-btn">Install / Download</button>
-              <a class="relay-btn relay-btn-sm" href="./downloads/cellar-relay-pc-bundle.zip" download>PC Bundle (.zip)</a>
+              <a class="relay-btn relay-btn-sm relay-btn-primary" href="./downloads/Cellar-Relay-Setup.exe" download>Windows Setup (.exe)</a>
+              <button type="button" class="relay-btn relay-btn-sm" id="ov-install-btn">Install PWA</button>
               <a class="relay-btn relay-btn-sm" href="./downloads/cellar-relay-android-twa-kit.zip" download>Android Kit (.zip)</a>
             </div>
           </article>
@@ -536,11 +536,12 @@
             <button type="button" class="relay-btn" id="set-bg-sync-now">Sync in background now</button>
           </div>
           <div class="relay-actions">
-            <a class="relay-btn relay-btn-sm" href="./downloads/cellar-relay-pc-bundle.zip" download>PC Background Bundle (.zip)</a>
+            <a class="relay-btn relay-btn-sm relay-btn-primary" href="./downloads/Cellar-Relay-Setup.exe" download>Windows Setup (.exe)</a>
+            <a class="relay-btn relay-btn-sm" href="./downloads/cellar-relay-pc-bundle.zip" download>Portable PC Bundle (.zip)</a>
             <a class="relay-btn relay-btn-sm" href="./downloads/cellar-relay-android-twa-kit.zip" download>Android APK Builder Kit (.zip)</a>
             <a class="relay-btn relay-btn-sm" href="./downloads/cellar-relay-android.sh" download>Android Termux Script (.sh)</a>
           </div>
-          <p class="r-small r-muted" style="margin:10px 0 0">PC daemon runs silently in the background via <code>Start-Background-Hidden.vbs</code> (Windows) or <code>node scripts/relay-bg.mjs start</code> (Windows/macOS/Linux/Termux). Optional Windows Startup autostart needs zero admin rights.</p>
+          <p class="r-small r-muted" style="margin:10px 0 0"><code>Cellar-Relay-Setup.exe</code> (~316 KB) runs natively in the Windows system tray with zero Node.js or admin rights required (unsigned — SmartScreen may prompt <em>More info → Run anyway</em>). Cross-platform alternative: <code>node scripts/relay-bg.mjs start</code>.</p>
         </article>
         <article class="relay-card">
           <div class="relay-card-head">
