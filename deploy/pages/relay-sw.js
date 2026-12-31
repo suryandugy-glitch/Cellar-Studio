@@ -7,7 +7,7 @@
  *   submissions directly from IndexedDB even when tabs are closed.
  */
 
-const CACHE_NAME = 'cellar-relay-shell-v23';
+const CACHE_NAME = 'cellar-relay-shell-v24';
 const DB_NAME = 'cellar-relay-db';
 const DB_VERSION = 1;
 const SYNC_TAG = 'cellar-relay-flush';
@@ -305,10 +305,13 @@ self.addEventListener('periodicsync', event => {
 self.addEventListener('notificationclick', event => {
   event.notification.close();
   const target = event.notification.data?.url || './relay-app.html#queue';
+  const hashIdx = target.indexOf('#');
+  const tab = hashIdx !== -1 ? target.slice(hashIdx + 1) : 'queue';
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clientList => {
       for (const client of clientList) {
         if ('focus' in client && client.url.includes('relay-app.html')) {
+          try { client.postMessage({ type: 'RELAY_OPEN_TAB', tab }); } catch { /* ignore */ }
           return client.focus();
         }
       }
@@ -345,11 +348,16 @@ self.addEventListener('fetch', event => {
         .then(response => {
           if (response.ok && (url.pathname.endsWith('/relay.html') || url.pathname.endsWith('/relay-app.html') || url.pathname === '/')) {
             const copy = response.clone();
-            caches.open(CACHE_NAME).then(cache => cache.put(request, copy)).catch(() => { });
+            const cacheKey = url.search ? `${url.origin}${url.pathname}` : request;
+            caches.open(CACHE_NAME).then(cache => cache.put(cacheKey, copy)).catch(() => { });
           }
           return response;
         })
-        .catch(async () => (await caches.match(request)) || caches.match('./relay-offline.html'))
+        .catch(async () =>
+          (await caches.match(request)) ||
+          (await caches.match(request, { ignoreSearch: true })) ||
+          caches.match('./relay-offline.html')
+        )
     );
     return;
   }
