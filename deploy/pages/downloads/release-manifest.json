@@ -1,0 +1,41 @@
+{
+    "service":  "cellar-relay",
+    "version":  "5.1.0",
+    "generatedAt":  "2026-12-31T18:01:10.0280429Z",
+    "endpointsCount":  9,
+    "releaseUrl":  "https://github.com/suryandugy-glitch/Cellar-Relay/releases/tag/v5.1.0",
+    "assets":  [
+                   {
+                       "name":  "Cellar-Relay-Setup.exe",
+                       "platform":  "Windows 10/11 (x64, standalone tray EXE)",
+                       "bytes":  342016,
+                       "sha256":  "6f155f5be0b42062e791fab53f6ef1d522ccf6aaa00647b94428c45b23759f5d",
+                       "url":  "./downloads/Cellar-Relay-Setup.exe",
+                       "releaseUrl":  "https://github.com/suryandugy-glitch/Cellar-Relay/releases/download/v5.1.0/Cellar-Relay-Setup.exe"
+                   },
+                   {
+                       "name":  "cellar-relay-pc-bundle.zip",
+                       "platform":  "Windows / macOS / Linux (Node 18+ daemon)",
+                       "bytes":  222185,
+                       "sha256":  "fd927ccdc773d39d95869b4d327f2c35425183379124b2a8e31f59dbb7500644",
+                       "url":  "./downloads/cellar-relay-pc-bundle.zip",
+                       "releaseUrl":  "https://github.com/suryandugy-glitch/Cellar-Relay/releases/download/v5.1.0/cellar-relay-pc-bundle.zip"
+                   },
+                   {
+                       "name":  "cellar-relay-android-twa-kit.zip",
+                       "platform":  "Android (Bubblewrap TWA / APK kit)",
+                       "bytes":  79169,
+                       "sha256":  "3d051aa50f635b67d28019554f20c0f279b616685f81bde41924ea87fee8ee81",
+                       "url":  "./downloads/cellar-relay-android-twa-kit.zip",
+                       "releaseUrl":  "https://github.com/suryandugy-glitch/Cellar-Relay/releases/download/v5.1.0/cellar-relay-android-twa-kit.zip"
+                   },
+                   {
+                       "name":  "cellar-relay-android.sh",
+                       "platform":  "Android (Termux background script)",
+                       "bytes":  1068,
+                       "sha256":  "7c7dd7ad819a65ef40bd79e9474104b2dc2ec177826920fafb51b4801d420671",
+                       "url":  "./downloads/cellar-relay-android.sh",
+                       "releaseUrl":  "https://github.com/suryandugy-glitch/Cellar-Relay/releases/download/v5.1.0/cellar-relay-android.sh"
+                   }
+               ]
+}

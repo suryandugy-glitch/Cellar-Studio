@@ -9,6 +9,8 @@
  */
 
 import { createHash, randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 
 export function canonicalJson(value) {
   if (value === null || typeof value !== 'object') {
@@ -166,6 +168,126 @@ export class MemoryRelayStore {
   count() {
     return this.records.size;
   }
+
+  listRecent(limit = 20) {
+    const max = Math.max(1, Math.min(100, Number(limit) || 20));
+    return [...this.records.values()]
+      .sort((a, b) => String(b.acceptedAt).localeCompare(String(a.acceptedAt)))
+      .slice(0, max)
+      .map(rec => structuredClone(rec));
+  }
+}
+
+const fileStoreCache = new Map();
+
+/**
+ * Durable single-node JSON file store (used by local daemon / desktop modes).
+ * Uses atomic write-then-rename so receipts survive process restarts.
+ */
+export class FileRelayStore {
+  constructor({ filePath, maxRecords = 10000 }) {
+    this.filePath = resolve(filePath);
+    this.maxRecords = Math.max(10, Number(maxRecords) || 10000);
+    this.persistence = 'local-file-json';
+    this.records = new Map();
+    this.locks = new Set();
+    this._loaded = false;
+    this._load();
+  }
+
+  _load() {
+    if (this._loaded) return;
+    this._loaded = true;
+    if (!existsSync(this.filePath)) return;
+    try {
+      const raw = JSON.parse(readFileSync(this.filePath, 'utf8'));
+      const list = Array.isArray(raw?.records) ? raw.records : [];
+      for (const rec of list) {
+        if (rec && typeof rec.idempotencyKey === 'string') {
+          this.records.set(rec.idempotencyKey, rec);
+        }
+      }
+      while (this.records.size > this.maxRecords) {
+        const oldestKey = this.records.keys().next().value;
+        if (oldestKey === undefined) break;
+        this.records.delete(oldestKey);
+      }
+    } catch {
+      // Keep store operational if existing file is corrupted; next write creates a clean file.
+      this.records.clear();
+    }
+  }
+
+  _persist() {
+    const dir = dirname(this.filePath);
+    mkdirSync(dir, { recursive: true });
+    const tmpPath = `${this.filePath}.${process.pid}.${Date.now()}.tmp`;
+    const payload = JSON.stringify({
+      version: 1,
+      updatedAt: new Date().toISOString(),
+      records: [...this.records.values()],
+    });
+    writeFileSync(tmpPath, payload, 'utf8');
+    renameSync(tmpPath, this.filePath);
+  }
+
+  async getByKey(idempotencyKey) {
+    const rec = this.records.get(idempotencyKey);
+    return rec ? structuredClone(rec) : null;
+  }
+
+  async reserveAndCreate({ idempotencyKey, operationId, applicationId, formId, payloadHash, payloadSummary, clientCreatedAt }) {
+    if (this.locks.has(idempotencyKey)) {
+      return { outcome: 'in_progress' };
+    }
+    const existing = this.records.get(idempotencyKey);
+    if (existing) {
+      if (existing.payloadHash !== payloadHash) {
+        return { outcome: 'conflict', existing: structuredClone(existing) };
+      }
+      return { outcome: 'replay', existing: structuredClone(existing) };
+    }
+
+    this.locks.add(idempotencyKey);
+    try {
+      const acceptedAt = new Date().toISOString();
+      const record = {
+        receiptId: `rcpt_${randomUUID()}`,
+        operationId: operationId || `op_${randomUUID()}`,
+        idempotencyKey,
+        applicationId: applicationId || 'cellar-relay-web',
+        formId: formId || 'default',
+        payloadHash,
+        payloadSummary,
+        clientCreatedAt: clientCreatedAt || acceptedAt,
+        acceptedAt,
+        status: 'DELIVERED',
+        persistence: this.persistence,
+      };
+      this.records.set(idempotencyKey, record);
+      while (this.records.size > this.maxRecords) {
+        const oldestKey = this.records.keys().next().value;
+        if (oldestKey === undefined) break;
+        this.records.delete(oldestKey);
+      }
+      this._persist();
+      return { outcome: 'created', record: structuredClone(record) };
+    } finally {
+      this.locks.delete(idempotencyKey);
+    }
+  }
+
+  count() {
+    return this.records.size;
+  }
+
+  listRecent(limit = 20) {
+    const max = Math.max(1, Math.min(100, Number(limit) || 20));
+    return [...this.records.values()]
+      .sort((a, b) => String(b.acceptedAt).localeCompare(String(a.acceptedAt)))
+      .slice(0, max)
+      .map(rec => structuredClone(rec));
+  }
 }
 
 export class SupabaseRelayStore {
@@ -253,6 +375,33 @@ export class SupabaseRelayStore {
     const inserted = Array.isArray(rows) && rows[0] ? this._toRecord(rows[0]) : this._toRecord(row);
     return { outcome: 'created', record: inserted };
   }
+
+  async count() {
+    const endpoint = `${this.url}/rest/v1/${encodeURIComponent(this.table)}?select=id&limit=1`;
+    const response = await this.fetchImpl(endpoint, {
+      method: 'HEAD',
+      headers: this._headers({ Prefer: 'count=exact' }),
+    });
+    if (!response.ok) return null;
+    const range = typeof response.headers?.get === 'function'
+      ? response.headers.get('content-range')
+      : (response.headers?.['content-range'] || response.headers?.['Content-Range']);
+    if (typeof range !== 'string') return null;
+    const m = range.match(/\/(\d+)$/);
+    return m ? Number(m[1]) : null;
+  }
+
+  async listRecent(limit = 20) {
+    const max = Math.max(1, Math.min(100, Number(limit) || 20));
+    const cols = 'receipt_id,operation_id,idempotency_key,application_id,form_id,payload_hash,payload_summary,client_created_at,accepted_at,status';
+    const endpoint = `${this.url}/rest/v1/${encodeURIComponent(this.table)}?select=${cols}&order=accepted_at.desc&limit=${max}`;
+    const response = await this.fetchImpl(endpoint, { method: 'GET', headers: this._headers() });
+    if (!response.ok) {
+      throw new Error(`Supabase list failed (${response.status})`);
+    }
+    const rows = await response.json();
+    return Array.isArray(rows) ? rows.map(row => this._toRecord(row)) : [];
+  }
 }
 
 export function createRelayStore(env = process.env) {
@@ -261,6 +410,16 @@ export function createRelayStore(env = process.env) {
   const table = env.CELLAR_RELAY_TABLE?.trim() || 'relay_submissions';
   if (url && serviceRoleKey && /^https:\/\//.test(url)) {
     return new SupabaseRelayStore({ url, serviceRoleKey, table });
+  }
+  const dataFile = env.CELLAR_RELAY_DATA_FILE?.trim();
+  if (dataFile) {
+    const resolved = resolve(dataFile);
+    let cached = fileStoreCache.get(resolved);
+    if (!cached) {
+      cached = new FileRelayStore({ filePath: resolved });
+      fileStoreCache.set(resolved, cached);
+    }
+    return cached;
   }
   return new MemoryRelayStore();
 }

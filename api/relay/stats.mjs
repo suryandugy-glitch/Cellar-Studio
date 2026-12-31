@@ -26,17 +26,29 @@ export function buildStatsHandler({ getStore = createRelayStore, env = process.e
     }
 
     const store = getStore();
+    let recordCount = null;
+    if (typeof store.count === 'function') {
+      try {
+        const val = await store.count();
+        recordCount = typeof val === 'number' && Number.isFinite(val) ? val : null;
+      } catch {
+        recordCount = null;
+      }
+    }
     const mem = typeof process.memoryUsage === 'function' ? process.memoryUsage() : null;
     const body = {
       ok: true,
       service: 'cellar-relay',
       version: '5.1.0',
       persistence: store.persistence,
+      durable: store.persistence !== 'ephemeral-memory',
       storeReady: Boolean(store),
-      recordCount: typeof store.count === 'function' ? store.count() : null,
+      recordCount,
       uptimeSec: Math.round(process.uptime?.() || 0),
       memoryMB: mem ? Math.round((mem.rss / (1024 * 1024)) * 10) / 10 : null,
       ts: new Date().toISOString(),
+      supabaseConfigured: Boolean(env.CELLAR_SUPABASE_URL?.trim() && env.CELLAR_SUPABASE_SERVICE_ROLE_KEY?.trim()),
+      corsAllowlistConfigured: Boolean(env.CELLAR_RELAY_ALLOWED_ORIGINS?.trim()),
       aiProvidersConfigured: {
         anthropic: Boolean(env.ANTHROPIC_API_KEY?.trim()),
         openai: Boolean(env.OPENAI_API_KEY?.trim()),
