@@ -68,7 +68,9 @@ export class CellarRelay {
   constructor(config = {}) {
     this.applicationId = String(config.applicationId || 'default-app');
     this.endpoint = config.endpoint || '/api/relay/submit';
+    this.batchEndpoint = config.batchEndpoint || '/api/relay/batch';
     this.statusEndpoint = config.statusEndpoint || '/api/relay/status';
+    this.verifyEndpoint = config.verifyEndpoint || '/api/relay/verify';
     this.healthEndpoint = config.healthEndpoint || '/api/relay/health';
     this.storage = config.storage || createDefaultStorage();
     this.settings = { ...DEFAULT_SETTINGS, ...(config.settings || {}) };
@@ -90,7 +92,9 @@ export class CellarRelay {
     this.queue = new QueueManager(this.storage, {
       applicationId: this.applicationId,
       endpoint: this.endpoint,
+      batchEndpoint: this.batchEndpoint,
       statusEndpoint: this.statusEndpoint,
+      verifyEndpoint: this.verifyEndpoint,
       fetchImpl: config.fetchImpl,
       retryEngine: this.retryEngine,
       networkMonitor: this.network,
@@ -249,6 +253,16 @@ export class CellarRelay {
   async flushQueue() {
     await this.init();
     return this.queue.flushQueue({ onlySafe: true });
+  }
+
+  async flushBatch(options = {}) {
+    await this.init();
+    return this.queue.flushBatch(options);
+  }
+
+  async verifyBatch(options = {}) {
+    await this.init();
+    return this.queue.verifyBatch(options);
   }
 
   async retry(operationId) {

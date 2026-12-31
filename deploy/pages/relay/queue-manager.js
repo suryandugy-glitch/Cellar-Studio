@@ -22,7 +22,9 @@ export class QueueManager {
   constructor(storage, options = {}) {
     this.storage = storage;
     this.endpoint = options.endpoint || '/api/relay/submit';
+    this.batchEndpoint = options.batchEndpoint || '/api/relay/batch';
     this.statusEndpoint = options.statusEndpoint || '/api/relay/status';
+    this.verifyEndpoint = options.verifyEndpoint || '/api/relay/verify';
     this.applicationId = options.applicationId || 'cellar-relay-web';
     this.fetchImpl = options.fetchImpl || (typeof globalThis.fetch === 'function' ? globalThis.fetch.bind(globalThis) : null);
     this.idempotency = options.idempotency || new IdempotencyManager();
@@ -608,6 +610,207 @@ export class QueueManager {
     await this.storage.put(STORES.queue, updated);
     this._emit({ type: 'queued', record: updated });
     return updated;
+  }
+
+  /**
+   * Flush up to 25 eligible safe submissions in a single HTTP POST to /api/relay/batch.
+   * Falls back cleanly to flushQueue() if the remote server does not implement /batch (404/405).
+   */
+  async flushBatch({ onlySafe = true, force = false, maxItems = 25, now = Date.now() } = {}) {
+    if (this.processing || !this.fetchImpl) {
+      return { usedBatch: false, attempted: 0, delivered: 0, conflicted: 0, failed: 0, results: [] };
+    }
+    this.processing = true;
+    try {
+      const items = await this.getAll();
+      const priorityRank = { high: 0, normal: 1, low: 2 };
+      const limit = Math.max(1, Math.min(25, Number(maxItems) || 25));
+      const eligible = items
+        .filter(item => {
+          if (item.simulated) return false;
+          if (onlySafe && !item.safeToRetry) return false;
+          if (item.status === SUBMISSION_STATES.QUEUED) return true;
+          if (item.status === SUBMISSION_STATES.RETRY_WAIT) {
+            return force || !item.nextRetryAt || Date.parse(item.nextRetryAt) <= now;
+          }
+          return false;
+        })
+        .sort((a, b) => {
+          const pa = priorityRank[a.priority] ?? 1;
+          const pb = priorityRank[b.priority] ?? 1;
+          if (pa !== pb) return pa - pb;
+          return Date.parse(a.createdAt || 0) - Date.parse(b.createdAt || 0);
+        })
+        .slice(0, limit);
+
+      if (!eligible.length) {
+        return { usedBatch: true, attempted: 0, delivered: 0, conflicted: 0, failed: 0, results: [] };
+      }
+
+      const response = await this.fetchImpl(this.batchEndpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          items: eligible.map(item => ({
+            idempotencyKey: item.idempotencyKey,
+            operationId: item.operationId,
+            applicationId: item.applicationId,
+            formId: item.formId,
+            payload: item.payload,
+            clientCreatedAt: item.createdAt,
+          })),
+        }),
+      });
+
+      if (response.status === 404 || response.status === 405) {
+        this.processing = false;
+        const fallback = await this.flushQueue({ onlySafe, force, now });
+        return {
+          usedBatch: false,
+          attempted: fallback.length,
+          delivered: fallback.filter(r => r?.status === SUBMISSION_STATES.DELIVERED).length,
+          conflicted: 0,
+          failed: fallback.filter(r => r?.status === SUBMISSION_STATES.FAILED).length,
+          results: fallback,
+        };
+      }
+
+      const data = await response.json().catch(() => null);
+      if (!data || !Array.isArray(data.results)) {
+        return { usedBatch: true, attempted: eligible.length, delivered: 0, conflicted: 0, failed: eligible.length, results: [] };
+      }
+
+      const byKey = new Map(eligible.map(item => [item.idempotencyKey, item]));
+      const updatedRecords = [];
+      const newReceipts = [];
+      let delivered = 0;
+      let conflicted = 0;
+      let failed = 0;
+
+      for (const r of data.results) {
+        const record = byKey.get(r.idempotencyKey);
+        if (!record) continue;
+        const sending = canTransition(record.status, SUBMISSION_STATES.SENDING)
+          ? transitionSubmission(record, SUBMISSION_STATES.SENDING, { reason: 'batch-dispatch' })
+          : record;
+        if (r.ok && (r.status === 200 || r.status === 201)) {
+          const receipt = {
+            id: record.idempotencyKey,
+            operationId: record.operationId,
+            idempotencyKey: record.idempotencyKey,
+            receiptId: r.receiptId || record.operationId,
+            acceptedAt: r.acceptedAt || new Date().toISOString(),
+            idempotentReplay: Boolean(r.idempotentReplay),
+            persistence: data.persistence || 'server',
+            simulated: false,
+            status: r.status,
+          };
+          newReceipts.push(receipt);
+          updatedRecords.push(transitionSubmission(sending, SUBMISSION_STATES.DELIVERED, {
+            receipt,
+            lastError: receipt.idempotentReplay ? 'Idempotent replay via batch flush.' : '',
+            reason: receipt.idempotentReplay ? 'batch-replay' : 'batch-delivered',
+          }));
+          delivered++;
+        } else if (r.status === 409) {
+          updatedRecords.push(transitionSubmission(sending, SUBMISSION_STATES.FAILED, {
+            lastError: r.error || 'Batch idempotency conflict (409).',
+            reason: 'batch-conflict',
+          }));
+          conflicted++;
+        } else if (r.status === 503) {
+          updatedRecords.push(transitionSubmission(sending, SUBMISSION_STATES.RETRY_WAIT, {
+            retryCount: (record.retryCount || 0) + 1,
+            nextRetryAt: new Date(Date.now() + 5000).toISOString(),
+            lastError: 'Batch item received 503; scheduled for retry.',
+            reason: 'batch-transient',
+          }));
+          failed++;
+        } else {
+          updatedRecords.push(transitionSubmission(sending, SUBMISSION_STATES.FAILED, {
+            lastError: r.error || `Batch rejected item (HTTP ${r.status}).`,
+            reason: 'batch-failed',
+          }));
+          failed++;
+        }
+      }
+
+      if (newReceipts.length) {
+        if (typeof this.storage.putMany === 'function') await this.storage.putMany(STORES.receipts, newReceipts);
+        else for (const rc of newReceipts) await this.storage.put(STORES.receipts, rc);
+      }
+      if (updatedRecords.length) {
+        if (typeof this.storage.putMany === 'function') await this.storage.putMany(STORES.queue, updatedRecords);
+        else for (const rec of updatedRecords) await this.storage.put(STORES.queue, rec);
+        this._emit({ type: 'batch-flushed', attempted: eligible.length, delivered, conflicted, failed });
+      }
+
+      return { usedBatch: true, attempted: eligible.length, delivered, conflicted, failed, results: updatedRecords };
+    } finally {
+      this.processing = false;
+    }
+  }
+
+  /**
+   * Reconcile up to 50 STATUS_UNKNOWN records in one POST /api/relay/verify call.
+   * Falls back cleanly to verifyAllUnknown() when the server returns 404/405.
+   */
+  async verifyBatch({ maxKeys = 50 } = {}) {
+    if (!this.fetchImpl) return { usedBatch: false, checked: 0, verified: 0, missing: 0 };
+    const items = await this.getAll();
+    const limit = Math.max(1, Math.min(50, Number(maxKeys) || 50));
+    const unknowns = items.filter(i => i.status === SUBMISSION_STATES.STATUS_UNKNOWN).slice(0, limit);
+    if (!unknowns.length) return { usedBatch: true, checked: 0, verified: 0, missing: 0 };
+
+    const response = await this.fetchImpl(this.verifyEndpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ keys: unknowns.map(u => u.idempotencyKey) }),
+    });
+    if (response.status === 404 || response.status === 405) {
+      const fb = await this.verifyAllUnknown();
+      return { usedBatch: false, checked: fb.checked, verified: fb.verified, missing: fb.checked - fb.verified };
+    }
+    const data = await response.json().catch(() => null);
+    if (!data || !Array.isArray(data.results)) {
+      return { usedBatch: true, checked: unknowns.length, verified: 0, missing: unknowns.length };
+    }
+
+    const byKey = new Map(unknowns.map(u => [u.idempotencyKey, u]));
+    const updatedRecords = [];
+    const newReceipts = [];
+    let verified = 0;
+
+    for (const r of data.results) {
+      if (!r.found || !r.receipt) continue;
+      const record = byKey.get(r.idempotencyKey);
+      if (!record || !canTransition(record.status, SUBMISSION_STATES.DELIVERED)) continue;
+      const normalized = {
+        ...r.receipt,
+        id: record.idempotencyKey,
+        idempotencyKey: record.idempotencyKey,
+        operationId: r.receipt.operationId || record.operationId,
+        verifiedViaStatus: true,
+      };
+      newReceipts.push(normalized);
+      updatedRecords.push(transitionSubmission(record, SUBMISSION_STATES.DELIVERED, {
+        receipt: normalized,
+        lastError: 'Verified via bulk status check: submission was already accepted.',
+        reason: 'batch-status-verified',
+      }));
+      verified++;
+    }
+
+    if (newReceipts.length) {
+      if (typeof this.storage.putMany === 'function') await this.storage.putMany(STORES.receipts, newReceipts);
+      else for (const rc of newReceipts) await this.storage.put(STORES.receipts, rc);
+    }
+    if (updatedRecords.length) {
+      if (typeof this.storage.putMany === 'function') await this.storage.putMany(STORES.queue, updatedRecords);
+      else for (const rec of updatedRecords) await this.storage.put(STORES.queue, rec);
+      this._emit({ type: 'batch-verified', checked: unknowns.length, verified });
+    }
+    return { usedBatch: true, checked: unknowns.length, verified, missing: unknowns.length - verified };
   }
 
   /**

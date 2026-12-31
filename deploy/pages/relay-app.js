@@ -1135,9 +1135,11 @@ async function init() {
     showToast(`Retried ${failed.length} failed item(s).`);
   });
   el('queue-verify-unknown-btn')?.addEventListener('click', async () => {
-    const res = await relay.verifyAllUnknown();
+    const res = await relay.verifyBatch();
     await refreshAll();
-    showToast(res.checked ? `Checked ${res.checked} unknown item(s) — ${res.verified} verified delivered.` : 'No STATUS_UNKNOWN items to verify.');
+    showToast(res.checked
+      ? `Checked ${res.checked} unknown item(s)${res.usedBatch ? ' in 1 request' : ''} — ${res.verified} verified delivered.`
+      : 'No STATUS_UNKNOWN items to verify.');
   });
   el('queue-prune-stale-btn')?.addEventListener('click', async () => {
     const removed = await relay.pruneStaleQueue(30);
@@ -1300,6 +1302,13 @@ async function init() {
     const flushed = await relay.flushQueue();
     await refreshAll();
     showToast(flushed.length ? `Processed ${flushed.length} item(s).` : 'No eligible safe items in queue.');
+  });
+  el('queue-batch-flush-btn')?.addEventListener('click', async () => {
+    const res = await relay.flushBatch();
+    await refreshAll();
+    showToast(res.attempted
+      ? `${res.usedBatch ? 'Batch flush (1 req)' : 'Fallback flush'}: ${res.delivered}/${res.attempted} delivered${res.conflicted ? `, ${res.conflicted} conflict` : ''}.`
+      : 'No eligible safe items for batch flush.');
   });
   el('queue-clear-completed-btn')?.addEventListener('click', () => {
     openConfirm(
