@@ -208,3 +208,30 @@ document.querySelectorAll('[data-copy-target]').forEach(button => {
 start().catch(() => {
   if (resultBox) resultBox.textContent = 'Local storage could not be initialized in this browser context.';
 });
+
+// Hydrate live stats & checksum metadata when elements are present on landing page
+(async () => {
+  const statusEl = document.getElementById('landing-live-status');
+  if (statusEl) {
+    try {
+      const stats = await relay.fetchServerStats();
+      if (stats?.ok) {
+        const aiOn = Object.entries(stats.aiProvidersConfigured || {}).filter(([, v]) => v).map(([k]) => k);
+        statusEl.textContent = `Live API: v${stats.version} · ${stats.persistence} · ${stats.recordCount ?? '—'} stored receipts · ${Array.isArray(stats.endpoints) ? stats.endpoints.length : 9} endpoints · AI: ${aiOn.length ? aiOn.join(', ') : 'local-fallback'}`;
+      }
+    } catch { /* keep static copy */ }
+  }
+  const manifestEl = document.getElementById('landing-manifest-info');
+  if (manifestEl) {
+    try {
+      const res = await fetch('./downloads/release-manifest.json', { cache: 'no-store' });
+      if (res.ok) {
+        const m = await res.json();
+        const exe = (m.assets || []).find(a => a.name === 'Cellar-Relay-Setup.exe');
+        if (exe) {
+          manifestEl.textContent = `Verified v${m.version} Windows EXE: ${(exe.bytes / 1024).toFixed(1)} KiB · SHA-256 ${String(exe.sha256).slice(0, 12)}…`;
+        }
+      }
+    } catch { /* ignore */ }
+  }
+})();

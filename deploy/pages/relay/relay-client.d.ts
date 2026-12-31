@@ -134,6 +134,7 @@ export interface RelaySettings {
   autoFlushOnReconnect: boolean;
   backgroundMode: boolean;
   backgroundNotifications: boolean;
+  apiBaseUrl: string;
 }
 
 export interface BackgroundStatus {
@@ -149,11 +150,13 @@ export interface BackgroundStatus {
 
 export interface RelayConfig {
   applicationId?: string;
+  apiBaseUrl?: string;
   endpoint?: string;
   batchEndpoint?: string;
   statusEndpoint?: string;
   verifyEndpoint?: string;
   healthEndpoint?: string;
+  statsEndpoint?: string;
   enableBackgroundProbes?: boolean;
   settings?: Partial<RelaySettings>;
   fetchImpl?: typeof fetch;
@@ -190,6 +193,9 @@ export declare class CellarRelay {
   constructor(config?: RelayConfig);
   init(): Promise<this>;
   updateSettings(partial: Partial<RelaySettings>): Promise<RelaySettings>;
+  getApiBaseUrl(): string;
+  setApiBaseUrl(url?: string): Promise<RelaySettings>;
+  fetchServerStats(): Promise<Record<string, unknown> | null>;
   setBadNetworkMode(enabled: boolean): Promise<RelaySettings>;
   setBackgroundMode(enabled: boolean, options?: { notifications?: boolean }): Promise<{ settings: RelaySettings; periodicSync: { registered: boolean; reason?: string } }>;
   getBackgroundStatus(): BackgroundStatus;

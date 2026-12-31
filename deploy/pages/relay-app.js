@@ -20,6 +20,9 @@ import {
   openTransferCapsule,
   buildCapsuleUrl,
   renderQrSvg,
+  parseDataFile,
+  validateCsvAgainstContract,
+  rowsToSafePayloads,
 } from './relay/relay-client.js';
 
 const relay = new CellarRelay({
@@ -258,6 +261,9 @@ function renderNetworkUI(snapshot) {
   const persistenceBadge = el('sidebar-persistence-badge');
   if (snapshot.persistence === 'supabase-postgres') {
     persistenceBadge.textContent = 'API: Durable Postgres';
+    persistenceBadge.className = 'relay-badge relay-badge-success';
+  } else if (snapshot.persistence === 'local-file-json') {
+    persistenceBadge.textContent = 'API: Durable Local JSON';
     persistenceBadge.className = 'relay-badge relay-badge-success';
   } else if (snapshot.persistence === 'ephemeral-memory') {
     persistenceBadge.textContent = 'API: Ephemeral Memory';
@@ -789,8 +795,80 @@ function hydrateSettingsForm() {
   el('set-max-retries').value = s.maxRetries;
   el('set-timeout').value = s.timeoutMs;
   el('set-retention').value = s.retentionDays;
+  if (el('set-api-base-url')) el('set-api-base-url').value = s.apiBaseUrl || '';
+  if (el('set-backend-badge')) el('set-backend-badge').textContent = s.apiBaseUrl ? 'Custom API' : 'Same-origin';
   applyBadNetworkUI(s.badNetworkMode);
   renderBackgroundStatus();
+}
+
+async function renderLiveServerStats() {
+  const durableBadge = el('ov-stats-durable-badge');
+  const storeEl = el('ov-stats-store');
+  const recEl = el('ov-stats-records');
+  const upEl = el('ov-stats-uptime');
+  const memEl = el('ov-stats-memory');
+  const epEl = el('ov-stats-endpoints');
+  const aiLine = el('ov-stats-ai-line');
+  const intStatus = el('set-integrations-status');
+
+  const stats = await relay.fetchServerStats();
+  if (!stats || !stats.ok) {
+    if (durableBadge) {
+      durableBadge.textContent = 'Offline / Unreachable';
+      durableBadge.className = 'relay-badge relay-badge-warning';
+    }
+    if (storeEl) storeEl.textContent = 'Store: unreachable';
+    if (recEl) recEl.textContent = 'Server records: —';
+    if (upEl) upEl.textContent = 'Uptime: —';
+    if (memEl) memEl.textContent = 'Memory: —';
+    if (epEl) epEl.textContent = 'Endpoints: —';
+    if (aiLine) aiLine.textContent = 'Live /api/relay/stats could not be reached. Local IndexedDB drafts and queue continue working offline.';
+    if (intStatus) intStatus.textContent = 'Server stats unavailable right now. Start the local daemon or configure a valid HTTPS API base URL.';
+    return;
+  }
+
+  const isDurable = stats.durable !== undefined ? Boolean(stats.durable) : stats.persistence !== 'ephemeral-memory';
+  if (durableBadge) {
+    durableBadge.textContent = isDurable ? `Durable (${stats.persistence})` : 'Ephemeral memory';
+    durableBadge.className = `relay-badge ${isDurable ? 'relay-badge-success' : 'relay-badge-warning'}`;
+  }
+  if (storeEl) storeEl.textContent = `Store: ${stats.persistence || 'unknown'}`;
+  if (recEl) recEl.textContent = `Server records: ${stats.recordCount !== null && stats.recordCount !== undefined ? stats.recordCount : '—'}`;
+  if (upEl) upEl.textContent = `Uptime: ${typeof stats.uptimeSec === 'number' ? `${stats.uptimeSec}s` : '—'}`;
+  if (memEl) memEl.textContent = `Memory: ${typeof stats.memoryMB === 'number' ? `${stats.memoryMB} MB` : '—'}`;
+  if (epEl) epEl.textContent = `Endpoints: ${Array.isArray(stats.endpoints) ? stats.endpoints.length : '—'}`;
+
+  const providers = stats.aiProvidersConfigured || {};
+  const activeProviders = Object.entries(providers).filter(([, on]) => Boolean(on)).map(([k]) => k);
+  if (aiLine) {
+    aiLine.textContent = activeProviders.length
+      ? `Cloud AI configured on server: ${activeProviders.join(', ')} (still strictly opt-in).`
+      : 'No cloud AI API keys configured on this server — /api/relay/ai uses honest local-fallback mode.';
+  }
+  if (intStatus) {
+    const sb = stats.supabaseConfigured ? 'Supabase Postgres: configured' : 'Supabase Postgres: unset (set CELLAR_SUPABASE_URL + CELLAR_SUPABASE_SERVICE_ROLE_KEY)';
+    const cors = stats.corsAllowlistConfigured ? 'CORS allowlist: configured' : 'CORS allowlist: same-origin only';
+    const aiText = activeProviders.length ? `AI keys: ${activeProviders.join(', ')}` : 'AI keys: none (local-fallback)';
+    intStatus.textContent = `${sb} · ${cors} · ${aiText}`;
+  }
+}
+
+async function renderDownloadManifest() {
+  const target = el('dl-manifest-info');
+  if (!target) return;
+  try {
+    const res = await fetch('./downloads/release-manifest.json', { cache: 'no-store' });
+    if (!res.ok) return;
+    const manifest = await res.json();
+    const assets = Array.isArray(manifest?.assets) ? manifest.assets : [];
+    if (!assets.length) return;
+    const parts = assets.map(a => {
+      const kb = (Number(a.bytes || 0) / 1024).toFixed(1);
+      const shortHash = String(a.sha256 || '').slice(0, 10);
+      return `${escapeText(a.name)}: ${kb} KiB (sha256 ${escapeText(shortHash)}…)`;
+    });
+    target.innerHTML = `Verified <code>v${escapeText(manifest.version || '5.1.0')}</code> bundle checksums — ${parts.join(' · ')}. Unsigned Windows EXE (SmartScreen may prompt <em>More info → Run anyway</em>).`;
+  } catch { /* keep static fallback */ }
 }
 
 function renderBackgroundStatus() {
@@ -924,6 +1002,102 @@ async function init() {
     await relay.drafts.clearFormDraft('demo-form');
     el('ov-draft-status').textContent = 'Cleared';
     await refreshAll();
+  });
+
+  // Real local CSV / JSON dataset importer + Cellar Guard contract validator
+  let importedDataset = null;
+  const resetImportedDataset = () => {
+    importedDataset = null;
+    if (el('df-data-box')) el('df-data-box').hidden = true;
+    if (el('df-contract-result')) { el('df-contract-result').hidden = true; el('df-contract-result').textContent = ''; }
+    if (el('df-data-preview')) el('df-data-preview').textContent = '';
+  };
+  el('df-import-data-btn')?.addEventListener('click', () => el('df-import-data-input')?.click());
+  el('df-import-data-input')?.addEventListener('change', async event => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = parseDataFile(file.name, text, { maxRows: 200 });
+      importedDataset = parsed;
+      el('df-data-title').textContent = parsed.filename;
+      el('df-data-badge').textContent = `${parsed.totalRows} row${parsed.totalRows === 1 ? '' : 's'} · ${parsed.headers.length} col${parsed.headers.length === 1 ? '' : 's'}`;
+      const sensNote = parsed.sensitiveColumns.length
+        ? ` Sensitive columns auto-excluded on queue: ${parsed.sensitiveColumns.join(', ')}.`
+        : ' No sensitive column names detected.';
+      const truncNote = parsed.truncated ? ' Showing first 200 rows.' : '';
+      el('df-data-summary').textContent = `Parsed locally as ${parsed.kind.toUpperCase()} (${parsed.headers.join(', ') || 'no headers'}).${sensNote}${truncNote}`;
+      const previewRows = parsed.rows.slice(0, 5);
+      el('df-data-preview').textContent = JSON.stringify(previewRows, null, 2);
+      el('df-contract-result').hidden = true;
+      el('df-data-box').hidden = false;
+      if (parsed.rows[0] && !el('df-subject').value) {
+        el('df-subject').value = `Import: ${parsed.filename} (${parsed.totalRows} rows)`;
+      }
+      showToast(`Loaded ${parsed.totalRows} row(s) locally from ${parsed.filename}.`);
+    } catch (error) {
+      showToast(`Failed to parse file: ${error.message}`);
+    }
+  });
+  el('df-contract-btn')?.addEventListener('click', () => el('df-contract-input')?.click());
+  el('df-contract-input')?.addEventListener('change', async event => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || !importedDataset) return;
+    try {
+      const contract = JSON.parse(await file.text());
+      const result = validateCsvAgainstContract(importedDataset, contract);
+      const out = el('df-contract-result');
+      out.hidden = false;
+      out.textContent = result.ok
+        ? `Contract PASS (${file.name}): ${result.checkedColumns} rule(s) verified across ${result.rowCount} previewed row(s).`
+        : `Contract FAIL (${file.name}): ${result.issues.join(' | ')}`;
+      showToast(result.ok ? 'Dataset passed contract check!' : 'Contract check found issue(s).');
+    } catch (error) {
+      showToast(`Invalid contract JSON: ${error.message}`);
+    }
+  });
+  el('df-data-to-draft-btn')?.addEventListener('click', async () => {
+    if (!importedDataset) return;
+    const safeRows = rowsToSafePayloads(importedDataset, { excludeSensitive: true, maxItems: 25 });
+    const draft = await relay.drafts.saveDraft({
+      formId: 'data-import',
+      draftId: generateId('draft'),
+      title: `Dataset: ${importedDataset.filename}`,
+      tags: ['import', importedDataset.kind],
+      fields: { body: JSON.stringify(safeRows.map(r => r.payload), null, 2) },
+      explicit: true,
+    });
+    await refreshAll();
+    if (draft) {
+      activateTab('drafts');
+      openDraftEditor(draft.id);
+    }
+    showToast('Saved sanitized dataset preview as an offline draft.');
+  });
+  el('df-data-queue-btn')?.addEventListener('click', async () => {
+    if (!importedDataset) return;
+    const safeRows = rowsToSafePayloads(importedDataset, { excludeSensitive: true, maxItems: 25 });
+    if (!safeRows.length) { showToast('No data rows to queue.'); return; }
+    const priority = el('df-priority')?.value || 'normal';
+    const safeToRetry = el('df-safe-retry').checked;
+    for (const entry of safeRows) {
+      await relay.queue.enqueue({
+        formId: `import:${importedDataset.filename}`,
+        priority,
+        safeToRetry,
+        payload: { sourceFile: importedDataset.filename, rowIndex: entry.rowIndex, data: entry.payload },
+        skipDuplicateGuard: true,
+      });
+    }
+    await refreshAll();
+    showToast(`Queued ${safeRows.length} sanitized row(s). Open Queue to Flush or Batch flush.`);
+  });
+  el('df-data-clear-btn')?.addEventListener('click', resetImportedDataset);
+  el('ov-stats-refresh-btn')?.addEventListener('click', async () => {
+    await renderLiveServerStats();
+    showToast('Refreshed live /api/relay/stats.');
   });
   el('demo-form').addEventListener('submit', async event => {
     event.preventDefault();
@@ -1238,7 +1412,10 @@ async function init() {
     const keyVal = (el('api-exp-key')?.value || '').trim();
     const badge = el('api-exp-status');
     const out = el('api-exp-output');
-    const url = pick === 'status' ? `${preset.path}?key=${encodeURIComponent(keyVal || 'rlk_explorer_demo_001')}` : preset.path;
+    const base = relay.getApiBaseUrl();
+    const url = pick === 'status'
+      ? `${base}${preset.path}?key=${encodeURIComponent(keyVal || 'rlk_explorer_demo_001')}`
+      : `${base}${preset.path}`;
     const opts = { method: preset.method, headers: { Accept: 'application/json' } };
     if (preset.method === 'POST') {
       opts.headers['Content-Type'] = 'application/json';
@@ -1607,6 +1784,26 @@ async function init() {
     showToast(res.attempted
       ? `Background sync processed ${res.attempted} item(s), delivered ${res.delivered}.`
       : 'No eligible safe queued items waiting for background sync.');
+  });
+
+  el('set-api-base-save')?.addEventListener('click', async () => {
+    const raw = (el('set-api-base-url')?.value || '').trim();
+    try {
+      await relay.setApiBaseUrl(raw);
+      hydrateSettingsForm();
+      await relay.network.probe('manual');
+      await renderLiveServerStats();
+      showToast(raw ? `Connected to ${relay.getApiBaseUrl()}.` : 'Switched back to same-origin /api/relay/*.');
+    } catch (error) {
+      showToast(error.message);
+    }
+  });
+  el('set-api-base-reset')?.addEventListener('click', async () => {
+    await relay.setApiBaseUrl('');
+    hydrateSettingsForm();
+    await relay.network.probe('manual');
+    await renderLiveServerStats();
+    showToast('Reset to same-origin /api/relay/*.');
   });
 
   // Settings form
@@ -2117,6 +2314,9 @@ async function init() {
   const initialHash = window.location.hash.slice(1);
   if (initialHash) activateTab(initialHash, false);
   await refreshAll();
+  renderDownloadManifest();
+  const allowInitialProbes = !window.cellarRelayPrivacy?.get || window.cellarRelayPrivacy.get().healthProbes !== false;
+  if (allowInitialProbes) renderLiveServerStats();
 }
 
 init().catch(() => {

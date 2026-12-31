@@ -166,57 +166,94 @@
           </article>
         </div>
 
-        <article class="relay-card">
-          <div class="relay-card-head">
-            <div><span class="relay-kicker">Auto-saved to IndexedDB</span>
-              <h2>Protected Demo Form</h2>
-            </div>
-            <span class="relay-badge" id="ov-draft-status">Idle</span>
-          </div>
-          <p class="r-small r-muted">Use fictional data only. Password and OTP fields below are intentionally excluded
-            from draft storage.</p>
-          <form id="demo-form" novalidate>
-            <div class="relay-field-row">
-              <div class="relay-field"><label for="df-name">Name</label><input id="df-name" name="name" type="text"
-                  placeholder="Maya Patel"></div>
-              <div class="relay-field"><label for="df-email">Email</label><input id="df-email" name="email" type="email"
-                  placeholder="maya.patel@example.test"></div>
-            </div>
-            <div class="relay-field-row">
-              <div class="relay-field"><label for="df-subject">Subject</label><input id="df-subject" name="subject"
-                  type="text" placeholder="Field survey report (demo)"></div>
-              <div class="relay-field"><label for="df-priority">Queue priority</label><select id="df-priority"
-                  name="priority">
-                  <option value="normal" selected>Normal</option>
-                  <option value="high">High (flushes first)</option>
-                  <option value="low">Low</option>
-                </select></div>
-            </div>
-            <div class="relay-field"><label for="df-message">Message</label><textarea id="df-message" name="message"
-                placeholder="Type here, simulate offline mode, submit, refresh, and recover."></textarea></div>
-            <div class="relay-field-row">
-              <div class="relay-field"><label for="df-password">Password <span
-                    class="relay-badge">Excluded</span></label><input id="df-password" name="password" type="password"
-                  autocomplete="current-password" placeholder="Never saved"></div>
-              <div class="relay-field"><label for="df-otp">One-time code <span
-                    class="relay-badge">Excluded</span></label><input id="df-otp" name="otp" type="text"
-                  autocomplete="one-time-code" placeholder="Never saved"></div>
-            </div>
-            <label class="relay-toggle-row" for="df-safe-retry" style="margin-bottom:13px">
-              <div><strong>Destination supports safe retry (Idempotency-Key)</strong>
-                <div class="r-small r-muted">Disable to require manual review before retrying unsupported destinations.
-                </div>
+          <article class="relay-card">
+            <div class="relay-card-head">
+              <div><span class="relay-kicker">Auto-saved to IndexedDB</span>
+                <h2>Submission &amp; Real Data Workspace</h2>
               </div>
-              <input id="df-safe-retry" type="checkbox" checked>
-            </label>
-            <div class="relay-actions">
-              <button type="submit" class="relay-btn relay-btn-primary">Submit safely</button>
-              <button type="button" class="relay-btn" id="df-save-draft">Save Draft</button>
-              <button type="button" class="relay-btn" id="df-fill-sample">Fill fictional sample</button>
-              <button type="button" class="relay-btn" id="df-clear-form">Clear form</button>
+              <span class="relay-badge" id="ov-draft-status">Idle</span>
             </div>
-          </form>
-        </article>
+            <p class="r-small r-muted">Submit a single record or import a real local <code>.csv</code> / <code>.json</code> file (parsed in-browser — nothing uploads until you click Submit or Queue). Password and OTP fields below are excluded from drafts.</p>
+            <form id="demo-form" novalidate>
+              <div class="relay-field-row">
+                <div class="relay-field"><label for="df-name">Name</label><input id="df-name" name="name" type="text"
+                    placeholder="Sender or team name"></div>
+                <div class="relay-field"><label for="df-email">Email</label><input id="df-email" name="email" type="email"
+                    placeholder="you@domain.example"></div>
+              </div>
+              <div class="relay-field-row">
+                <div class="relay-field"><label for="df-subject">Subject</label><input id="df-subject" name="subject"
+                    type="text" placeholder="Record title or summary"></div>
+                <div class="relay-field"><label for="df-priority">Queue priority</label><select id="df-priority"
+                    name="priority">
+                    <option value="normal" selected>Normal</option>
+                    <option value="high">High (flushes first)</option>
+                    <option value="low">Low</option>
+                  </select></div>
+              </div>
+              <div class="relay-field"><label for="df-message">Message</label><textarea id="df-message" name="message"
+                  placeholder="Enter real notes or load a CSV/JSON file below."></textarea></div>
+              <div class="relay-field-row">
+                <div class="relay-field"><label for="df-password">Password <span
+                      class="relay-badge">Excluded</span></label><input id="df-password" name="password" type="password"
+                    autocomplete="current-password" placeholder="Never saved"></div>
+                <div class="relay-field"><label for="df-otp">One-time code <span
+                      class="relay-badge">Excluded</span></label><input id="df-otp" name="otp" type="text"
+                    autocomplete="one-time-code" placeholder="Never saved"></div>
+              </div>
+              <label class="relay-toggle-row" for="df-safe-retry" style="margin-bottom:13px">
+                <div><strong>Destination supports safe retry (Idempotency-Key)</strong>
+                  <div class="r-small r-muted">Disable to require manual review before retrying unsupported destinations.
+                  </div>
+                </div>
+                <input id="df-safe-retry" type="checkbox" checked>
+              </label>
+              <div class="relay-actions">
+                <button type="submit" class="relay-btn relay-btn-primary">Submit safely</button>
+                <button type="button" class="relay-btn" id="df-save-draft">Save Draft</button>
+                <button type="button" class="relay-btn" id="df-import-data-btn">Import CSV / JSON</button>
+                <input type="file" id="df-import-data-input" accept=".csv,.json,text/csv,application/json" hidden>
+                <button type="button" class="relay-btn" id="df-fill-sample">Fill fictional sample</button>
+                <button type="button" class="relay-btn" id="df-clear-form">Clear form</button>
+              </div>
+            </form>
+            <div class="relay-item-note" id="df-data-box" hidden style="margin-top:12px">
+              <div class="relay-card-head" style="margin-bottom:8px">
+                <strong id="df-data-title">Imported dataset</strong>
+                <span class="relay-badge" id="df-data-badge">0 rows</span>
+              </div>
+              <p class="r-small r-muted" id="df-data-summary" style="margin:0 0 8px"></p>
+              <div class="relay-actions" style="margin-bottom:8px">
+                <button type="button" class="relay-btn relay-btn-sm" id="df-contract-btn">Validate w/ contract.json</button>
+                <input type="file" id="df-contract-input" accept=".json,application/json" hidden>
+                <button type="button" class="relay-btn relay-btn-sm" id="df-data-to-draft-btn">Save as Draft</button>
+                <button type="button" class="relay-btn relay-btn-sm relay-btn-primary" id="df-data-queue-btn">Queue batch (up to 25)</button>
+                <button type="button" class="relay-btn relay-btn-sm" id="df-data-clear-btn">Dismiss</button>
+              </div>
+              <p class="r-small r-muted" id="df-contract-result" style="margin:0 0 6px" hidden></p>
+              <pre class="r-tt-preview" id="df-data-preview" style="max-height:180px"></pre>
+            </div>
+          </article>
+
+          <article class="relay-card" id="ov-live-stats-card">
+            <div class="relay-card-head">
+              <div><span class="relay-kicker">Live backend telemetry</span>
+                <h3>Server Persistence &amp; Capabilities</h3>
+              </div>
+              <div class="relay-actions">
+                <span class="relay-badge" id="ov-stats-durable-badge">Checking…</span>
+                <button type="button" class="relay-btn relay-btn-sm" id="ov-stats-refresh-btn">Refresh live stats</button>
+              </div>
+            </div>
+            <div class="relay-item-meta" style="margin-top:8px">
+              <span id="ov-stats-store">Store: —</span>
+              <span id="ov-stats-records">Server records: —</span>
+              <span id="ov-stats-uptime">Uptime: —</span>
+              <span id="ov-stats-memory">Memory: —</span>
+              <span id="ov-stats-endpoints">Endpoints: —</span>
+            </div>
+            <p class="r-small r-muted" id="ov-stats-ai-line" style="margin:10px 0 0">Checking configured AI providers and persistence backend via <code>/api/relay/stats</code>…</p>
+          </article>
 
         <article class="relay-card">
           <div class="relay-card-head">
@@ -542,7 +579,21 @@
             <a class="relay-btn relay-btn-sm" href="./downloads/cellar-relay-android-twa-kit.zip" download>Android APK Builder Kit (.zip)</a>
             <a class="relay-btn relay-btn-sm" href="./downloads/cellar-relay-android.sh" download>Android Termux Script (.sh)</a>
           </div>
-          <p class="r-small r-muted" style="margin:10px 0 0"><code>Cellar-Relay-Setup.exe</code> (~316 KB) runs natively in the Windows system tray with zero Node.js or admin rights required (unsigned — SmartScreen may prompt <em>More info → Run anyway</em>). Cross-platform alternative: <code>node scripts/relay-bg.mjs start</code>.</p>
+          <p class="r-small r-muted" id="dl-manifest-info" style="margin:10px 0 0"><code>Cellar-Relay-Setup.exe</code> runs natively in the Windows system tray with zero Node.js or admin rights required (unsigned — SmartScreen may prompt <em>More info → Run anyway</em>). Cross-platform alternative: <code>node scripts/relay-bg.mjs start</code>.</p>
+        </article>
+        <article class="relay-card" id="settings-backend">
+          <div class="relay-card-head">
+            <div><span class="relay-kicker">External backend &amp; env readiness</span>
+              <h3>Connect Live Backend (Optional)</h3>
+            </div><span class="relay-badge" id="set-backend-badge">Same-origin</span>
+          </div>
+          <p class="r-small r-muted" style="margin:0 0 10px">Point this app to your own HTTPS Cellar Relay deployment or local daemon (<code>http://127.0.0.1:4173</code>). Secrets stay strictly in server <code>.env</code> / Vercel env vars — never entered or stored in the browser.</p>
+          <div class="relay-field"><label for="set-api-base-url">Custom API Base URL (blank = same-origin)</label><input id="set-api-base-url" type="url" placeholder="https://your-relay.vercel.app"></div>
+          <div class="relay-actions" style="margin-bottom:10px">
+            <button type="button" class="relay-btn relay-btn-sm relay-btn-primary" id="set-api-base-save">Apply backend URL</button>
+            <button type="button" class="relay-btn relay-btn-sm" id="set-api-base-reset">Use same-origin</button>
+          </div>
+          <p class="r-small r-muted" id="set-integrations-status" style="margin:0">Checking server integration flags via <code>/api/relay/stats</code>…</p>
         </article>
         <article class="relay-card">
           <div class="relay-card-head">

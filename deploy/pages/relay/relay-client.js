@@ -49,8 +49,31 @@ export {
   answerLocalQuestion,
   redactSensitiveText,
 } from './relay-ai.js';
+export {
+  parseCsv,
+  parseDataFile,
+  detectSensitiveColumns,
+  validateCsvAgainstContract,
+  rowsToSafePayloads,
+} from './csv-import.js';
 
 const SETTINGS_RECORD_ID = 'relay-settings';
+
+function normalizeApiBaseUrl(raw = '') {
+  const val = String(raw || '').trim().replace(/\/+$/, '');
+  if (!val) return '';
+  let parsed;
+  try {
+    parsed = new URL(val);
+  } catch {
+    throw new Error('API base URL must be empty (same-origin) or a valid https:// URL.');
+  }
+  const isLoopback = parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost' || parsed.hostname === '[::1]';
+  if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && isLoopback)) {
+    throw new Error('Use https:// for remote servers (http:// is allowed only for localhost / 127.0.0.1).');
+  }
+  return `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`;
+}
 
 export const DEFAULT_SETTINGS = Object.freeze({
   badNetworkMode: false,
@@ -62,18 +85,30 @@ export const DEFAULT_SETTINGS = Object.freeze({
   autoFlushOnReconnect: true,
   backgroundMode: false,
   backgroundNotifications: false,
+  apiBaseUrl: '',
 });
 
 export class CellarRelay {
   constructor(config = {}) {
     this.applicationId = String(config.applicationId || 'default-app');
-    this.endpoint = config.endpoint || '/api/relay/submit';
-    this.batchEndpoint = config.batchEndpoint || '/api/relay/batch';
-    this.statusEndpoint = config.statusEndpoint || '/api/relay/status';
-    this.verifyEndpoint = config.verifyEndpoint || '/api/relay/verify';
-    this.healthEndpoint = config.healthEndpoint || '/api/relay/health';
+    this.apiBaseUrl = normalizeApiBaseUrl(config.apiBaseUrl || config.settings?.apiBaseUrl || '');
+    const prefix = this.apiBaseUrl;
+    this.endpoint = config.endpoint || `${prefix}/api/relay/submit`;
+    this.batchEndpoint = config.batchEndpoint || `${prefix}/api/relay/batch`;
+    this.statusEndpoint = config.statusEndpoint || `${prefix}/api/relay/status`;
+    this.verifyEndpoint = config.verifyEndpoint || `${prefix}/api/relay/verify`;
+    this.healthEndpoint = config.healthEndpoint || `${prefix}/api/relay/health`;
+    this.statsEndpoint = config.statsEndpoint || `${prefix}/api/relay/stats`;
+    this._customEndpoints = {
+      endpoint: Boolean(config.endpoint),
+      batchEndpoint: Boolean(config.batchEndpoint),
+      statusEndpoint: Boolean(config.statusEndpoint),
+      verifyEndpoint: Boolean(config.verifyEndpoint),
+      healthEndpoint: Boolean(config.healthEndpoint),
+      statsEndpoint: Boolean(config.statsEndpoint),
+    };
     this.storage = config.storage || createDefaultStorage();
-    this.settings = { ...DEFAULT_SETTINGS, ...(config.settings || {}) };
+    this.settings = { ...DEFAULT_SETTINGS, ...(config.settings || {}), apiBaseUrl: this.apiBaseUrl };
 
     this.retryEngine = new RetryEngine({
       maxRetries: this.settings.maxRetries,
@@ -151,6 +186,23 @@ export class CellarRelay {
       maxRetries: this.settings.maxRetries,
       timeoutMs: this.settings.timeoutMs,
     });
+    if (this.settings.apiBaseUrl !== undefined) {
+      try {
+        const clean = normalizeApiBaseUrl(this.settings.apiBaseUrl);
+        this.apiBaseUrl = clean;
+        if (!this._customEndpoints.endpoint) this.endpoint = `${clean}/api/relay/submit`;
+        if (!this._customEndpoints.batchEndpoint) this.batchEndpoint = `${clean}/api/relay/batch`;
+        if (!this._customEndpoints.statusEndpoint) this.statusEndpoint = `${clean}/api/relay/status`;
+        if (!this._customEndpoints.verifyEndpoint) this.verifyEndpoint = `${clean}/api/relay/verify`;
+        if (!this._customEndpoints.healthEndpoint) this.healthEndpoint = `${clean}/api/relay/health`;
+        if (!this._customEndpoints.statsEndpoint) this.statsEndpoint = `${clean}/api/relay/stats`;
+        this.network.options.probeUrl = this.healthEndpoint;
+        this.queue.options.endpoint = this.endpoint;
+        this.queue.options.batchEndpoint = this.batchEndpoint;
+        this.queue.options.statusEndpoint = this.statusEndpoint;
+        this.queue.options.verifyEndpoint = this.verifyEndpoint;
+      } catch { /* keep previous valid base URL */ }
+    }
     if (typeof globalThis.document?.documentElement?.setAttribute === 'function') {
       if (this.settings.badNetworkMode) {
         globalThis.document.documentElement.setAttribute('data-relay-bad-network', 'true');
@@ -162,7 +214,11 @@ export class CellarRelay {
 
   async updateSettings(partial = {}) {
     await this.init();
-    this.settings = { ...this.settings, ...partial };
+    const next = { ...this.settings, ...partial };
+    if (partial.apiBaseUrl !== undefined) {
+      next.apiBaseUrl = normalizeApiBaseUrl(partial.apiBaseUrl);
+    }
+    this.settings = next;
     this._applySettings();
     await this.storage.put(STORES.settings, {
       id: SETTINGS_RECORD_ID,
@@ -170,6 +226,39 @@ export class CellarRelay {
       updatedAt: new Date().toISOString(),
     });
     return { ...this.settings };
+  }
+
+  getApiBaseUrl() {
+    return this.apiBaseUrl || '';
+  }
+
+  async setApiBaseUrl(url = '') {
+    const clean = normalizeApiBaseUrl(url);
+    this._customEndpoints = {
+      endpoint: false,
+      batchEndpoint: false,
+      statusEndpoint: false,
+      verifyEndpoint: false,
+      healthEndpoint: false,
+      statsEndpoint: false,
+    };
+    return this.updateSettings({ apiBaseUrl: clean });
+  }
+
+  async fetchServerStats() {
+    const fetchImpl = this.network.options.fetchImpl || globalThis.fetch;
+    if (typeof fetchImpl !== 'function') return null;
+    try {
+      const res = await fetchImpl(this.statsEndpoint, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        cache: 'no-store',
+      });
+      if (!res.ok) return null;
+      return await res.json();
+    } catch {
+      return null;
+    }
   }
 
   async setBadNetworkMode(enabled) {
