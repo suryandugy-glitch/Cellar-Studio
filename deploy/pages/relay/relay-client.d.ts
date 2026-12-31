@@ -150,7 +150,9 @@ export interface BackgroundStatus {
 export interface RelayConfig {
   applicationId?: string;
   endpoint?: string;
+  batchEndpoint?: string;
   statusEndpoint?: string;
+  verifyEndpoint?: string;
   healthEndpoint?: string;
   enableBackgroundProbes?: boolean;
   settings?: Partial<RelaySettings>;
@@ -208,6 +210,8 @@ export declare class CellarRelay {
   onDraftChange(callback: (event: Record<string, unknown>) => void): () => void;
   submit(options: SubmitOptions): Promise<SubmitResult>;
   flushQueue(): Promise<QueueRecord[]>;
+  flushBatch(options?: { onlySafe?: boolean; force?: boolean; maxItems?: number }): Promise<{ usedBatch: boolean; attempted: number; delivered: number; conflicted: number; failed: number; results: QueueRecord[] }>;
+  verifyBatch(options?: { maxKeys?: number }): Promise<{ usedBatch: boolean; checked: number; verified: number; missing: number }>;
   retry(operationId: string): Promise<QueueRecord | null>;
   cancel(operationId: string): Promise<QueueRecord | null>;
   checkStatus(operationId: string): Promise<{ found: boolean; record: QueueRecord | null; receipt?: SubmissionReceipt }>;
