@@ -727,6 +727,35 @@ const result = await relay.submit({
           <p class="relay-item-note r-mono" id="tool-hash-output" style="margin-top:10px;overflow-wrap:anywhere" hidden>
           </p>
         </article>
+        <article class="relay-card relay-card-accent">
+          <div class="relay-card-head">
+            <div><span class="relay-kicker">9 live REST endpoints · OpenAPI 3.1</span>
+              <h3>Interactive API Explorer</h3>
+            </div>
+            <a class="relay-btn relay-btn-sm" href="/api/relay/openapi" target="_blank" rel="noopener">OpenAPI JSON</a>
+          </div>
+          <p class="r-small r-muted">Test every Cellar Relay endpoint directly against this host (<code>/api/relay/*</code>). Responses are never cached by the Service Worker.</p>
+          <div class="relay-field-row" style="margin-top:10px">
+            <div class="relay-field"><label for="api-exp-endpoint">Endpoint</label><select id="api-exp-endpoint">
+              <option value="health">GET /api/relay/health</option>
+              <option value="stats">GET /api/relay/stats</option>
+              <option value="openapi">GET /api/relay/openapi</option>
+              <option value="submit">POST /api/relay/submit</option>
+              <option value="batch">POST /api/relay/batch</option>
+              <option value="status">GET /api/relay/status?key=...</option>
+              <option value="verify">POST /api/relay/verify</option>
+              <option value="analyze">POST /api/relay/analyze</option>
+              <option value="ai">POST /api/relay/ai</option>
+            </select></div>
+            <div class="relay-field"><label for="api-exp-key">Key / Query (optional)</label><input id="api-exp-key" type="text" placeholder="rlk_explorer_demo_001"></div>
+          </div>
+          <div class="relay-field"><label for="api-exp-body">JSON Request Body (for POST)</label><textarea id="api-exp-body" rows="4" spellcheck="false"></textarea></div>
+          <div class="relay-actions">
+            <button type="button" class="relay-btn relay-btn-sm relay-btn-primary" id="api-exp-send">Send request</button>
+            <span class="relay-badge" id="api-exp-status" hidden>—</span>
+          </div>
+          <pre class="r-tt-preview" id="api-exp-output" hidden></pre>
+        </article>
       </section>
 
       <!-- AI ASSISTANT (RELAY INTELLIGENCE) -->

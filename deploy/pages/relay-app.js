@@ -1210,6 +1210,62 @@ async function init() {
     }
   });
 
+  // Live Interactive API Explorer (9 REST endpoints)
+  const API_PRESETS = {
+    health: { method: 'GET', path: '/api/relay/health', body: '' },
+    stats: { method: 'GET', path: '/api/relay/stats', body: '' },
+    openapi: { method: 'GET', path: '/api/relay/openapi', body: '' },
+    submit: { method: 'POST', path: '/api/relay/submit', body: JSON.stringify({ formId: 'api-explorer', payload: { message: 'Hello from API Explorer' } }, null, 2), key: 'rlk_explorer_demo_001' },
+    batch: { method: 'POST', path: '/api/relay/batch', body: JSON.stringify({ items: [{ idempotencyKey: 'rlk_batch_demo_001', formId: 'batch', payload: { n: 1 } }, { idempotencyKey: 'rlk_batch_demo_002', formId: 'batch', payload: { n: 2 } }] }, null, 2) },
+    status: { method: 'GET', path: '/api/relay/status', body: '', key: 'rlk_explorer_demo_001' },
+    verify: { method: 'POST', path: '/api/relay/verify', body: JSON.stringify({ keys: ['rlk_explorer_demo_001', 'rlk_missing_demo_999'] }, null, 2) },
+    analyze: { method: 'POST', path: '/api/relay/analyze', body: JSON.stringify({ mode: 'analyze', text: 'URGENT: Please check sector 4 outage backup by Friday. Contact ops@example.test' }, null, 2) },
+    ai: { method: 'POST', path: '/api/relay/ai', body: JSON.stringify({ question: 'How does Cellar Relay prevent duplicate writes?' }, null, 2) },
+  };
+  const applyApiPreset = () => {
+    const pick = el('api-exp-endpoint')?.value || 'health';
+    const preset = API_PRESETS[pick] || API_PRESETS.health;
+    if (el('api-exp-body')) el('api-exp-body').value = preset.body;
+    if (el('api-exp-key') && preset.key) el('api-exp-key').value = preset.key;
+  };
+  el('api-exp-endpoint')?.addEventListener('change', applyApiPreset);
+  applyApiPreset();
+  el('api-exp-send')?.addEventListener('click', async () => {
+    const pick = el('api-exp-endpoint')?.value || 'health';
+    const preset = API_PRESETS[pick] || API_PRESETS.health;
+    const keyVal = (el('api-exp-key')?.value || '').trim();
+    const badge = el('api-exp-status');
+    const out = el('api-exp-output');
+    const url = pick === 'status' ? `${preset.path}?key=${encodeURIComponent(keyVal || 'rlk_explorer_demo_001')}` : preset.path;
+    const opts = { method: preset.method, headers: { Accept: 'application/json' } };
+    if (preset.method === 'POST') {
+      opts.headers['Content-Type'] = 'application/json';
+      if (pick === 'submit') opts.headers['Idempotency-Key'] = keyVal || generateId('rlk');
+      opts.body = el('api-exp-body')?.value || '{}';
+    }
+    const t0 = performance.now();
+    try {
+      const res = await fetch(url, opts);
+      const ms = Math.round(performance.now() - t0);
+      const text = await res.text();
+      let pretty = text;
+      try { pretty = JSON.stringify(JSON.parse(text), null, 2); } catch { /* leave raw */ }
+      if (badge) {
+        badge.textContent = `HTTP ${res.status} · ${ms}ms`;
+        badge.className = `relay-badge ${res.ok ? 'relay-badge-success' : 'relay-badge-danger'}`;
+        badge.hidden = false;
+      }
+      if (out) { out.textContent = pretty; out.hidden = false; }
+    } catch (error) {
+      if (badge) {
+        badge.textContent = 'Network Error';
+        badge.className = 'relay-badge relay-badge-danger';
+        badge.hidden = false;
+      }
+      if (out) { out.textContent = String(error?.message || error); out.hidden = false; }
+    }
+  });
+
   // Multi-tab live presence badge via BroadcastChannel heartbeats
   if (typeof BroadcastChannel === 'function') {
     const presence = new BroadcastChannel('cellar-relay-presence');
