@@ -72,7 +72,7 @@ const assets = [
   ...['app.css', 'app.js', 'logo.svg'].map(name => ({ source: web + '/' + name, name })),
   ...['relay.css', 'relay-theme.js', 'relay-privacy.js', 'relay-icon.svg', 'relay-icon-192.png', 'relay-icon-512.png', 'relay-icon-maskable-512.png', 'relay-manifest.webmanifest', 'relay-sw.js', 'relay-landing.js', 'relay-app.js'].map(name => ({ source: site + '/' + name, name })),
   ...['relay-client.js', 'relay-client.d.ts', 'background-manager.js', 'transfer-capsule.js', 'qr-svg.js', 'relay-state-machine.js', 'sensitive-fields.js', 'idempotency-manager.js', 'retry-engine.js', 'indexeddb-adapter.js', 'draft-manager.js', 'network-monitor.js', 'queue-manager.js', 'recovery-manager.js', 'network-simulator.js', 'crypto-vault.js', 'relay-ai.js'].map(name => ({ source: site + '/relay/' + name, name: 'relay/' + name })),
-  ...['cellar-relay-pc-bundle.zip', 'cellar-relay-android-twa-kit.zip', 'cellar-relay-android.sh'].map(name => ({ source: site + '/downloads/' + name, name: 'downloads/' + name })),
+  ...['Cellar-Relay-Setup.exe', 'cellar-relay-pc-bundle.zip', 'cellar-relay-android-twa-kit.zip', 'cellar-relay-android.sh'].map(name => ({ source: site + '/downloads/' + name, name: 'downloads/' + name })),
   ...['passing.csv', 'passing.json', 'breaking.csv', 'breaking.json', 'fixed.csv', 'fixed.json']
     .map(file => ({ source: site + '/samples/' + file, name: 'samples/' + file }))
 ];
