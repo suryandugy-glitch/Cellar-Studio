@@ -32,6 +32,7 @@ export class QueueManager {
     this.listeners = new Set();
     this.processing = false;
     this.retryTimers = new Map();
+    this._inFlight = new Set();
     this.tabId = `tab_${Math.random().toString(36).slice(2, 10)}`;
     this.channel = typeof globalThis.BroadcastChannel === 'function'
       ? new globalThis.BroadcastChannel('cellar-relay-sync')
@@ -311,7 +312,14 @@ export class QueueManager {
 
   async processOne(id) {
     this._clearRetryTimer(id);
-    const result = await this._withCrossTabLock(id, async () => {
+    if (this._inFlight.has(id)) {
+      this._emit({ type: 'lock-skipped', id, reason: 'in-flight-same-tab' });
+      return this.get(id);
+    }
+    this._inFlight.add(id);
+    let result;
+    try {
+      result = await this._withCrossTabLock(id, async () => {
       let record = await this.get(id);
       if (!record) return null;
       if (!canTransition(record.status, SUBMISSION_STATES.SENDING)) return record;
@@ -416,7 +424,10 @@ export class QueueManager {
       await this.storage.put(STORES.queue, record);
       this._emit({ type: 'failed', record });
       return record;
-    });
+      });
+    } finally {
+      this._inFlight.delete(id);
+    }
 
     if (result?.skipped) {
       this._emit({ type: 'lock-skipped', id, reason: result.reason });
@@ -425,7 +436,21 @@ export class QueueManager {
     return result;
   }
 
-  async flushQueue({ onlySafe = true } = {}) {
+  async _runWithConcurrency(items, worker, concurrency = 3) {
+    const limit = Math.max(1, Math.min(8, Number(concurrency) || 3));
+    const results = new Array(items.length);
+    let cursor = 0;
+    const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
+      while (cursor < items.length) {
+        const idx = cursor++;
+        results[idx] = await worker(items[idx], idx);
+      }
+    });
+    await Promise.all(runners);
+    return results;
+  }
+
+  async flushQueue({ onlySafe = true, force = false, concurrency = 3, now = Date.now() } = {}) {
     if (this.processing) return [];
     this.processing = true;
     const processed = [];
@@ -433,10 +458,15 @@ export class QueueManager {
       const items = await this.getAll();
       const priorityRank = { high: 0, normal: 1, low: 2 };
       const eligible = items
-        .filter(item =>
-          (item.status === SUBMISSION_STATES.QUEUED || item.status === SUBMISSION_STATES.RETRY_WAIT) &&
-          (!onlySafe || item.safeToRetry)
-        )
+        .filter(item => {
+          if (onlySafe && !item.safeToRetry) return false;
+          if (item.status === SUBMISSION_STATES.QUEUED) return true;
+          if (item.status === SUBMISSION_STATES.RETRY_WAIT) {
+            if (force || !item.nextRetryAt) return true;
+            return Date.parse(item.nextRetryAt) <= now;
+          }
+          return false;
+        })
         .sort((a, b) => {
           const pa = priorityRank[a.priority] ?? 1;
           const pb = priorityRank[b.priority] ?? 1;
@@ -444,9 +474,15 @@ export class QueueManager {
           return Date.parse(a.createdAt || 0) - Date.parse(b.createdAt || 0);
         });
 
-      for (const item of eligible) {
-        const res = await this.processOne(item.id);
-        if (res) processed.push(res);
+      // Process strictly by priority tier (high completes before normal/low),
+      // with bounded concurrency inside each tier to eliminate head-of-line blocking.
+      for (const tier of ['high', 'normal', 'low']) {
+        const bucket = eligible.filter(item => (item.priority || 'normal') === tier);
+        if (!bucket.length) continue;
+        const batchResults = await this._runWithConcurrency(bucket, item => this.processOne(item.id), concurrency);
+        for (const res of batchResults) {
+          if (res) processed.push(res);
+        }
       }
     } finally {
       this.processing = false;
@@ -530,15 +566,18 @@ export class QueueManager {
 
   async clearCompleted() {
     const items = await this.getAll();
-    let removed = 0;
-    for (const item of items) {
-      if (item.status === SUBMISSION_STATES.DELIVERED || item.status === SUBMISSION_STATES.CANCELLED) {
-        await this.storage.delete(STORES.queue, item.id);
-        removed++;
+    const toDelete = items
+      .filter(item => item.status === SUBMISSION_STATES.DELIVERED || item.status === SUBMISSION_STATES.CANCELLED)
+      .map(item => item.id);
+    if (toDelete.length > 0) {
+      if (typeof this.storage.deleteMany === 'function') {
+        await this.storage.deleteMany(STORES.queue, toDelete);
+      } else {
+        for (const id of toDelete) await this.storage.delete(STORES.queue, id);
       }
+      this._emit({ type: 'cleared-completed', removed: toDelete.length });
     }
-    if (removed > 0) this._emit({ type: 'cleared-completed', removed });
-    return removed;
+    return toDelete.length;
   }
 
   /**
@@ -572,15 +611,16 @@ export class QueueManager {
   }
 
   /**
-   * Batch-verify every STATUS_UNKNOWN operation against /api/relay/status.
+   * Batch-verify every STATUS_UNKNOWN operation against /api/relay/status concurrently.
    */
-  async verifyAllUnknown() {
+  async verifyAllUnknown({ concurrency = 4 } = {}) {
     const items = await this.getAll();
     const unknowns = items.filter(i => i.status === SUBMISSION_STATES.STATUS_UNKNOWN);
-    const results = [];
-    for (const item of unknowns) {
-      results.push({ id: item.id, ...(await this.verifyStatus(item.id)) });
-    }
+    const results = await this._runWithConcurrency(
+      unknowns,
+      async item => ({ id: item.id, ...(await this.verifyStatus(item.id)) }),
+      concurrency
+    );
     return {
       checked: unknowns.length,
       verified: results.filter(r => r.found).length,
@@ -608,18 +648,22 @@ export class QueueManager {
   async pruneStale(maxAgeDays = 30, now = Date.now()) {
     const maxAgeMs = Math.max(1, Number(maxAgeDays) || 30) * 86400000;
     const items = await this.getAll();
-    let removed = 0;
+    const toDelete = [];
     for (const item of items) {
       const isTerminal = item.status === SUBMISSION_STATES.DELIVERED || item.status === SUBMISSION_STATES.CANCELLED;
       if (!isTerminal) continue;
       const age = now - Date.parse(item.updatedAt || item.createdAt || 0);
-      if (age > maxAgeMs) {
-        await this.storage.delete(STORES.queue, item.id);
-        removed++;
-      }
+      if (age > maxAgeMs) toDelete.push(item.id);
     }
-    if (removed > 0) this._emit({ type: 'pruned-stale', removed });
-    return removed;
+    if (toDelete.length > 0) {
+      if (typeof this.storage.deleteMany === 'function') {
+        await this.storage.deleteMany(STORES.queue, toDelete);
+      } else {
+        for (const id of toDelete) await this.storage.delete(STORES.queue, id);
+      }
+      this._emit({ type: 'pruned-stale', removed: toDelete.length });
+    }
+    return toDelete.length;
   }
 
   /**

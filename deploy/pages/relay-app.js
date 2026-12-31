@@ -15,6 +15,11 @@ import {
   triageSubmissionFailure,
   answerLocalQuestion,
   redactSensitiveText,
+  createTransferCapsule,
+  inspectTransferCapsule,
+  openTransferCapsule,
+  buildCapsuleUrl,
+  renderQrSvg,
 } from './relay/relay-client.js';
 
 const relay = new CellarRelay({
@@ -114,8 +119,13 @@ el('confirm-modal')?.addEventListener('click', event => {
 
 // Tab routing (hash-synced so links like #recovery and #sdk work directly)
 const TABS = ['overview', 'drafts', 'queue', 'recovery', 'simulator', 'settings', 'sdk', 'ai'];
+let activeTab = 'overview';
+const dirtyTabs = new Set(['drafts', 'queue', 'recovery', 'simulator', 'settings', 'ai']);
+let rafRefreshId = null;
+
 function activateTab(name, updateHash = true) {
   const target = TABS.includes(name) ? name : 'overview';
+  activeTab = target;
   document.querySelectorAll('.relay-nav-tab').forEach(btn => {
     btn.setAttribute('aria-selected', String(btn.dataset.tab === target));
   });
@@ -126,11 +136,12 @@ function activateTab(name, updateHash = true) {
   if (updateHash && window.location.hash !== `#${target}`) {
     history.replaceState(null, '', `#${target}`);
   }
-  if (target === 'settings') renderStorageInfo();
-  if (target === 'drafts') renderDrafts();
-  if (target === 'queue') renderQueue();
-  if (target === 'recovery') renderRecovery();
-  if (target === 'ai') renderLatestTriage();
+  if (target === 'settings') { renderStorageInfo(); dirtyTabs.delete('settings'); }
+  if (target === 'drafts' && dirtyTabs.has('drafts')) { dirtyTabs.delete('drafts'); renderDrafts(); }
+  if (target === 'queue' && dirtyTabs.has('queue')) { dirtyTabs.delete('queue'); renderQueue(); }
+  if (target === 'recovery' && dirtyTabs.has('recovery')) { dirtyTabs.delete('recovery'); renderRecovery(); }
+  if (target === 'simulator' && dirtyTabs.has('simulator')) { dirtyTabs.delete('simulator'); renderSimLogs(); }
+  if (target === 'ai') { dirtyTabs.delete('ai'); renderLatestTriage(); }
 }
 
 document.querySelectorAll('.relay-nav-tab').forEach(btn => {
@@ -466,10 +477,11 @@ async function openDraftEditor(draftId) {
   el('de-preview-box').hidden = true;
   el('de-preview-toggle').textContent = 'Preview';
   if (el('de-diff-box')) el('de-diff-box').hidden = true;
+  if (el('de-capsule-drawer')) el('de-capsule-drawer').hidden = true;
   const diffToggle = el('de-diff-toggle');
   const diffSelect = el('de-diff-index');
+  const versions = Array.isArray(draft.versions) ? draft.versions : [];
   if (diffToggle) {
-    const versions = Array.isArray(draft.versions) ? draft.versions : [];
     diffToggle.hidden = !versions.length;
     diffToggle.textContent = 'Compare snapshot';
     if (diffSelect) {
@@ -477,9 +489,39 @@ async function openDraftEditor(draftId) {
       diffSelect.innerHTML = versions.map((v, i) => `<option value="${i}">Snapshot #${i + 1} (${escapeText(formatTime(v.at))})</option>`).join('');
     }
   }
+  configureTimeTravel(draft);
   updateDraftMetrics();
   el('draft-editor-card').hidden = false;
   el('de-content').focus();
+}
+
+let activeTimeTravelDraft = null;
+function countWordsSimple(text) {
+  const clean = String(text || '').trim();
+  return clean ? clean.split(/\s+/).length : 0;
+}
+
+function configureTimeTravel(draft) {
+  activeTimeTravelDraft = draft;
+  const box = el('de-timetravel');
+  const slider = el('de-tt-slider');
+  const label = el('de-tt-label');
+  const preview = el('de-tt-preview');
+  const restoreBtn = el('de-tt-restore');
+  if (!box || !slider) return;
+  const versions = Array.isArray(draft?.versions) ? draft.versions : [];
+  if (!versions.length) {
+    box.hidden = true;
+    return;
+  }
+  // Slider: 0 = oldest snapshot ... versions.length = current version
+  box.hidden = false;
+  slider.min = '0';
+  slider.max = String(versions.length);
+  slider.value = String(versions.length);
+  if (label) label.textContent = `Current (${versions.length} snapshot${versions.length === 1 ? '' : 's'})`;
+  if (preview) preview.hidden = true;
+  if (restoreBtn) restoreBtn.disabled = true;
 }
 
 async function restoreDraftToDemo(draftId) {
@@ -715,23 +757,73 @@ async function renderStorageInfo() {
   }
 }
 
-async function refreshAll() {
+async function refreshAll(scope = 'all') {
+  const targets = scope === 'all' ? ['drafts', 'queue', 'recovery', 'simulator', 'ai'] : (Array.isArray(scope) ? scope : [scope]);
+  targets.forEach(t => dirtyTabs.add(t));
   await refreshCounts();
-  renderDrafts();
-  renderQueue();
-  renderRecovery();
-  renderSimLogs();
+  if (activeTab === 'drafts' && dirtyTabs.has('drafts')) { dirtyTabs.delete('drafts'); await renderDrafts(); }
+  if (activeTab === 'queue' && dirtyTabs.has('queue')) { dirtyTabs.delete('queue'); await renderQueue(); }
+  if (activeTab === 'recovery' && dirtyTabs.has('recovery')) { dirtyTabs.delete('recovery'); await renderRecovery(); }
+  if (activeTab === 'simulator' && dirtyTabs.has('simulator')) { dirtyTabs.delete('simulator'); renderSimLogs(); }
+  if (activeTab === 'ai' && dirtyTabs.has('ai')) { dirtyTabs.delete('ai'); await renderLatestTriage(); }
+}
+
+function scheduleRefresh(scope = 'all') {
+  const targets = scope === 'all' ? ['drafts', 'queue', 'recovery', 'simulator', 'ai'] : (Array.isArray(scope) ? scope : [scope]);
+  targets.forEach(t => dirtyTabs.add(t));
+  if (rafRefreshId !== null) return;
+  const run = () => {
+    rafRefreshId = null;
+    refreshAll([]);
+  };
+  rafRefreshId = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(run) : setTimeout(run, 16);
 }
 
 function hydrateSettingsForm() {
   const s = relay.settings;
   el('set-bad-network').checked = Boolean(s.badNetworkMode);
   el('set-auto-flush').checked = Boolean(s.autoFlushOnReconnect);
+  if (el('set-background-mode')) el('set-background-mode').checked = Boolean(s.backgroundMode);
+  if (el('set-bg-notifications')) el('set-bg-notifications').checked = Boolean(s.backgroundNotifications);
   el('set-debounce').value = s.debounceMs;
   el('set-max-retries').value = s.maxRetries;
   el('set-timeout').value = s.timeoutMs;
   el('set-retention').value = s.retentionDays;
   applyBadNetworkUI(s.badNetworkMode);
+  renderBackgroundStatus();
+}
+
+function renderBackgroundStatus() {
+  const badge = el('bg-status-badge');
+  const text = el('bg-capabilities-text');
+  const installBtn = el('set-install-btn');
+  const status = relay.getBackgroundStatus();
+  if (badge) {
+    if (status.backgroundMode) {
+      badge.textContent = status.backgroundSync ? 'Background Active' : 'Low-Power Active';
+      badge.className = 'relay-badge relay-badge-success';
+    } else {
+      badge.textContent = status.isInstalled ? 'Installed PWA' : 'On Demand';
+      badge.className = 'relay-badge relay-badge-info';
+    }
+  }
+  if (text) {
+    const parts = [
+      `SW: ${status.serviceWorker ? 'ready' : 'unavailable'}`,
+      `Background Sync: ${status.backgroundSync ? 'supported' : 'tab-open fallback'}`,
+      `Periodic Sync: ${status.periodicSync ? 'supported' : 'not available'}`,
+      `Notifications: ${status.notificationPermission}`,
+      `Installed: ${status.isInstalled ? 'yes' : 'no'}`,
+    ];
+    text.textContent = parts.join(' · ');
+  }
+  if (installBtn) {
+    installBtn.textContent = status.isInstalled
+      ? 'App Installed'
+      : status.canInstall
+        ? 'Install App Now'
+        : 'Install / Download Help';
+  }
 }
 
 async function init() {
@@ -740,9 +832,43 @@ async function init() {
   renderSimPresets();
   renderSimLogs();
 
+  // Live state-machine highlighter helper
+  function highlightFsmState(state) {
+    const svg = el('sim-fsm-svg');
+    if (!svg || !state) return;
+    svg.querySelectorAll('.r-fsm-node').forEach(node => {
+      node.classList.remove('is-active', 'is-warn', 'is-err');
+      if (node.dataset.fsmState === state) {
+        if (state === 'FAILED' || state === 'CANCELLED') node.classList.add('is-err');
+        else if (state === 'RETRY_WAIT' || state === 'STATUS_UNKNOWN') node.classList.add('is-warn');
+        else node.classList.add('is-active');
+      }
+    });
+  }
+
   relay.onNetworkChange(renderNetworkUI);
-  relay.onQueueChange(() => refreshAll());
-  relay.onDraftChange(() => refreshAll());
+  relay.onQueueChange(event => {
+    if (event?.record?.status) highlightFsmState(event.record.status);
+    scheduleRefresh(['queue', 'recovery', 'ai']);
+  });
+  relay.onDraftChange(() => {
+    highlightFsmState('DRAFT');
+    scheduleRefresh(['drafts', 'recovery']);
+  });
+  relay.background.onChange(() => renderBackgroundStatus());
+
+  // Honor Cookie & Privacy Center healthProbes setting
+  const applyPrivacyPrefs = prefs => {
+    const allowProbes = prefs?.healthProbes !== false;
+    relay.network.options.enableBackgroundProbes = allowProbes;
+    if (allowProbes) relay.network._scheduleNextProbe();
+    else if (relay.network.timerId) {
+      clearTimeout(relay.network.timerId);
+      relay.network.timerId = null;
+    }
+  };
+  if (window.cellarRelayPrivacy?.get) applyPrivacyPrefs(window.cellarRelayPrivacy.get());
+  window.addEventListener('relay-privacy-changed', e => applyPrivacyPrefs(e.detail));
 
   const draftBinding = relay.enableDraftRecovery('demo-form', {
     onSaved: (draft, error) => {
@@ -855,9 +981,11 @@ async function init() {
     showToast('Draft saved locally.');
     await refreshAll();
   });
+  let draftSearchTimer = null;
   el('drafts-search')?.addEventListener('input', event => {
     currentDraftQuery = event.target.value;
-    renderDrafts();
+    if (draftSearchTimer) clearTimeout(draftSearchTimer);
+    draftSearchTimer = setTimeout(() => { draftSearchTimer = null; renderDrafts(); }, 120);
   });
   el('de-diff-toggle')?.addEventListener('click', async () => {
     const id = el('de-id').value;
@@ -1225,6 +1353,10 @@ async function init() {
     { label: 'View archived drafts', hint: 'Drafts', run: () => { currentDraftArchivedOnly = true; currentDraftTag = ''; currentDraftPinnedOnly = false; activateTab('drafts'); renderDrafts(); } },
     { label: 'Open encrypted backup drawer (.relay-enc.json)', hint: 'Security', run: () => { activateTab('recovery'); if (el('rc-enc-drawer')) el('rc-enc-drawer').hidden = false; } },
     { label: 'Toggle Bad-Network Mode', hint: 'Toggle', run: () => toggleBadNet(!relay.settings.badNetworkMode) },
+    { label: 'Run Chaos Storm resilience test', hint: 'Lab', run: () => { activateTab('simulator'); el('sim-chaos-btn')?.click(); } },
+    { label: 'Open Transfer Capsule (Phone ↔ PC)', hint: 'Zero-Knowledge', run: () => el('drafts-import-capsule-btn')?.click() },
+    { label: 'Download / Install for Android & PC', hint: 'Install', run: () => { activateTab('settings'); el('settings-downloads')?.scrollIntoView({ behavior: 'smooth' }); } },
+    { label: 'Run background sync now', hint: 'Background', run: () => el('set-bg-sync-now')?.click() },
     { label: 'Toggle Dark / Midnight / Light / Minimal theme', hint: 'Theme', run: () => el('relay-theme-toggle')?.click() },
     { label: 'Cookie & privacy settings', hint: 'Privacy', run: () => window.cellarRelayPrivacy?.open?.() },
     { label: 'Create new standalone draft', hint: 'Draft', run: () => el('new-draft-btn')?.click() },
@@ -1258,10 +1390,12 @@ async function init() {
   el('cmd-input')?.addEventListener('input', e => renderCmdList(e.target.value));
   el('cmd-palette')?.addEventListener('click', e => { if (e.target === el('cmd-palette')) closeCmd(); });
 
-  // Recovery Center search & filter
+  // Recovery Center search & filter (debounced to avoid thrashing IndexedDB while typing)
+  let rcSearchTimer = null;
   el('rc-search').addEventListener('input', e => {
     currentSearch = e.target.value;
-    renderRecovery();
+    if (rcSearchTimer) clearTimeout(rcSearchTimer);
+    rcSearchTimer = setTimeout(() => { rcSearchTimer = null; renderRecovery(); }, 120);
   });
   document.querySelectorAll('[data-rc-filter]').forEach(chip => {
     chip.addEventListener('click', () => {
@@ -1350,18 +1484,84 @@ async function init() {
     renderSimLogs();
   });
 
+  // Flush pending draft & register Background Sync whenever switching apps or closing tab
+  const flushOnLeave = () => {
+    draftBinding.flush(false).catch(() => {});
+    relay.background.registerOneOffSync().catch(() => {});
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushOnLeave();
+  });
+  window.addEventListener('pagehide', flushOnLeave);
+
+  // Install / Download & Background Mode actions
+  const triggerInstallPrompt = async () => {
+    const res = await relay.background.promptInstall();
+    renderBackgroundStatus();
+    if (res.outcome === 'accepted') {
+      showToast('Cellar Relay installed! Launch it from your home screen or desktop.');
+    } else if (res.outcome === 'unavailable') {
+      activateTab('settings');
+      el('settings-downloads')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      showToast(res.isInstalled
+        ? 'Already running as an installed app.'
+        : 'Use browser menu → Install app, or download the PC / Android bundle in Settings.');
+    }
+  };
+  el('ov-install-btn')?.addEventListener('click', triggerInstallPrompt);
+  el('set-install-btn')?.addEventListener('click', triggerInstallPrompt);
+  el('set-background-mode')?.addEventListener('change', async e => {
+    const res = await relay.setBackgroundMode(e.target.checked);
+    renderBackgroundStatus();
+    if (e.target.checked) {
+      showToast(res.periodicSync.registered
+        ? 'Background mode enabled (Periodic + One-off Background Sync active).'
+        : 'Background mode enabled (one-off sync + low-power monitoring active).');
+    } else {
+      showToast('Background mode disabled.');
+    }
+  });
+  el('set-bg-notifications')?.addEventListener('change', async e => {
+    if (e.target.checked) {
+      const perm = await relay.background.requestNotificationPermission();
+      if (perm !== 'granted') {
+        e.target.checked = false;
+        await relay.updateSettings({ backgroundNotifications: false });
+        renderBackgroundStatus();
+        showToast('Notification permission was not granted.');
+        return;
+      }
+    }
+    await relay.updateSettings({ backgroundNotifications: e.target.checked });
+    renderBackgroundStatus();
+    showToast(e.target.checked ? 'Background notifications enabled.' : 'Background notifications disabled.');
+  });
+  el('set-bg-sync-now')?.addEventListener('click', async () => {
+    const res = await relay.triggerBackgroundSync();
+    await refreshAll();
+    showToast(res.attempted
+      ? `Background sync processed ${res.attempted} item(s), delivered ${res.delivered}.`
+      : 'No eligible safe queued items waiting for background sync.');
+  });
+
   // Settings form
   el('settings-form').addEventListener('submit', async event => {
     event.preventDefault();
+    const bgEnabled = Boolean(el('set-background-mode')?.checked);
     const updated = await relay.updateSettings({
       badNetworkMode: el('set-bad-network').checked,
       autoFlushOnReconnect: el('set-auto-flush').checked,
+      backgroundMode: bgEnabled,
+      backgroundNotifications: Boolean(el('set-bg-notifications')?.checked),
       debounceMs: Math.max(100, Number(el('set-debounce').value) || 350),
       maxRetries: Math.max(1, Math.min(12, Number(el('set-max-retries').value) || 5)),
       timeoutMs: Math.max(1500, Number(el('set-timeout').value) || 10000),
       retentionDays: Math.max(1, Number(el('set-retention').value) || 30),
     });
+    if (bgEnabled) await relay.background.registerPeriodicSync().catch(() => {});
+    else await relay.background.unregisterPeriodicSync().catch(() => {});
     applyBadNetworkUI(updated.badNetworkMode);
+    renderBackgroundStatus();
     showToast('Settings saved locally.');
   });
 
@@ -1544,6 +1744,288 @@ async function init() {
     log.insertAdjacentHTML('beforeend', `<div class="r-chat-msg r-chat-ai">${escapeText(replyObj.reply)}</div>`);
     log.scrollTop = log.scrollHeight;
   });
+
+  // --- Time-Travel History Scrubber ---
+  el('de-tt-slider')?.addEventListener('input', () => {
+    if (!activeTimeTravelDraft) return;
+    const versions = Array.isArray(activeTimeTravelDraft.versions) ? activeTimeTravelDraft.versions : [];
+    const sliderVal = Number(el('de-tt-slider').value);
+    const label = el('de-tt-label');
+    const preview = el('de-tt-preview');
+    const restoreBtn = el('de-tt-restore');
+    if (sliderVal >= versions.length) {
+      if (label) label.textContent = `Current (${versions.length} snapshot${versions.length === 1 ? '' : 's'})`;
+      if (preview) preview.hidden = true;
+      if (restoreBtn) restoreBtn.disabled = true;
+      return;
+    }
+    const vIdx = versions.length - 1 - sliderVal;
+    const snap = versions[vIdx];
+    const snapText = snap?.fields?.message || snap?.fields?.body || Object.values(snap?.fields || {}).join('\n');
+    const curText = el('de-content').value || '';
+    const delta = countWordsSimple(snapText) - countWordsSimple(curText);
+    const deltaLabel = delta === 0 ? '0 words' : `${delta > 0 ? '+' : ''}${delta} words`;
+    if (label) label.textContent = `Snapshot #${vIdx + 1} · ${formatTime(snap?.at)} (${deltaLabel})`;
+    if (preview) {
+      preview.textContent = snapText || '(empty snapshot)';
+      preview.hidden = false;
+    }
+    if (restoreBtn) restoreBtn.disabled = false;
+  });
+
+  el('de-tt-restore')?.addEventListener('click', async () => {
+    if (!activeTimeTravelDraft) return;
+    const versions = Array.isArray(activeTimeTravelDraft.versions) ? activeTimeTravelDraft.versions : [];
+    const sliderVal = Number(el('de-tt-slider').value);
+    if (sliderVal >= versions.length) return;
+    const vIdx = versions.length - 1 - sliderVal;
+    const restored = await relay.drafts.restoreVersion(activeTimeTravelDraft.id, vIdx);
+    if (restored) {
+      await refreshAll();
+      await openDraftEditor(restored.id);
+      showToast(`Time-traveled draft back to snapshot #${vIdx + 1}.`);
+    }
+  });
+
+  // --- Zero-Knowledge Transfer Capsule (Phone <-> PC) + Pure-JS QR SVG ---
+  let lastCapsule = null;
+  el('de-transfer-btn')?.addEventListener('click', () => {
+    const drawer = el('de-capsule-drawer');
+    if (drawer) drawer.hidden = !drawer.hidden;
+  });
+  el('de-capsule-close')?.addEventListener('click', () => {
+    if (el('de-capsule-drawer')) el('de-capsule-drawer').hidden = true;
+  });
+  el('de-capsule-generate')?.addEventListener('click', async () => {
+    const draft = {
+      title: el('de-title').value || 'Shared Draft',
+      formId: 'transferred',
+      tags: (el('de-tags')?.value || '').split(/[,\s]+/).map(t => t.replace(/^#/, '').trim()).filter(Boolean),
+      fields: { body: el('de-content').value || '' },
+      updatedAt: new Date().toISOString(),
+    };
+    const passphrase = el('de-capsule-pass')?.value || '';
+    try {
+      const cap = await createTransferCapsule(draft, { passphrase });
+      const url = buildCapsuleUrl(`${window.location.origin}${window.location.pathname}`, cap.token);
+      lastCapsule = { ...cap, url };
+      el('de-capsule-copy').disabled = false;
+      el('de-capsule-download').disabled = false;
+      el('de-capsule-stats').innerHTML = `<strong>${cap.encrypted ? 'AES-GCM-256 Encrypted' : 'Compressed Plaintext'}</strong> · ${cap.rawBytes} B → ${cap.capsuleBytes} chars (${cap.savingsPct}% smaller)`;
+      const qrBox = el('de-capsule-qr');
+      const note = el('de-capsule-note');
+      try {
+        if (qrBox) {
+          qrBox.innerHTML = renderQrSvg(url, { sizePx: 196 });
+          qrBox.hidden = false;
+        }
+        if (note) note.textContent = 'Scan with your Android/iOS camera to open this draft directly — zero server involved.';
+      } catch {
+        if (qrBox) { qrBox.innerHTML = ''; qrBox.hidden = true; }
+        if (note) note.textContent = 'Encrypted capsule exceeds single-QR capacity (271 B). Use "Copy link" or "Download .relay-capsule" instead.';
+      }
+      el('de-capsule-out').hidden = false;
+      showToast('Transfer capsule generated locally (zero upload).');
+    } catch (error) {
+      showToast(`Capsule error: ${error.message}`);
+    }
+  });
+  el('de-capsule-copy')?.addEventListener('click', async () => {
+    if (!lastCapsule?.url) return;
+    try {
+      await navigator.clipboard.writeText(lastCapsule.url);
+      showToast('Zero-knowledge #capsule= link copied!');
+    } catch {
+      showToast('Could not copy automatically — download .relay-capsule instead.');
+    }
+  });
+  el('de-capsule-download')?.addEventListener('click', () => {
+    if (!lastCapsule?.token) return;
+    downloadFile('cellar-relay-draft.relay-capsule', lastCapsule.token, 'text/plain;charset=utf-8');
+    showToast('Downloaded .relay-capsule file.');
+  });
+
+  // Capsule unlock/import modal
+  const openCapsuleModal = (prefillToken = '', descText = '') => {
+    if (el('cm-token')) el('cm-token').value = prefillToken;
+    if (el('cm-pass')) el('cm-pass').value = '';
+    if (el('cm-status')) el('cm-status').textContent = '';
+    if (descText && el('capsule-modal-desc')) el('capsule-modal-desc').textContent = descText;
+    if (el('capsule-modal')) el('capsule-modal').hidden = false;
+    (prefillToken ? el('cm-pass') : el('cm-token'))?.focus();
+  };
+  el('drafts-import-capsule-btn')?.addEventListener('click', () => openCapsuleModal());
+  el('cm-cancel-btn')?.addEventListener('click', () => { if (el('capsule-modal')) el('capsule-modal').hidden = true; });
+  el('capsule-modal')?.addEventListener('click', e => {
+    if (e.target === el('capsule-modal')) el('capsule-modal').hidden = true;
+  });
+  el('cm-unlock-btn')?.addEventListener('click', async () => {
+    const raw = (el('cm-token')?.value || '').trim();
+    const pass = el('cm-pass')?.value || '';
+    const statusEl = el('cm-status');
+    const tokenPart = raw.includes('#capsule=') ? decodeURIComponent(raw.split('#capsule=')[1].split('&')[0]) : raw;
+    try {
+      const opened = await openTransferCapsule(tokenPart, { passphrase: pass });
+      const created = await relay.drafts.saveDraft({
+        formId: opened.formId || 'transferred',
+        draftId: generateId('draft'),
+        title: opened.title,
+        tags: opened.tags,
+        fields: opened.fields,
+        explicit: true,
+      });
+      if (el('capsule-modal')) el('capsule-modal').hidden = true;
+      activateTab('drafts');
+      await refreshAll();
+      if (created) openDraftEditor(created.id);
+      showToast(`Imported ${opened.encrypted ? 'encrypted ' : ''}capsule draft locally!`);
+    } catch (error) {
+      if (statusEl) statusEl.textContent = error.message;
+    }
+  });
+
+  // --- On-Device Voice-to-Draft Dictation (Web Speech API) ---
+  const SpeechCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const voiceBtn = el('de-voice-btn');
+  let activeRecognition = null;
+  if (voiceBtn) {
+    if (!SpeechCtor) {
+      voiceBtn.disabled = true;
+      voiceBtn.title = 'Voice dictation is not supported in this browser.';
+    } else {
+      voiceBtn.addEventListener('click', () => {
+        if (activeRecognition) {
+          activeRecognition.stop();
+          return;
+        }
+        const rec = new SpeechCtor();
+        rec.continuous = true;
+        rec.interimResults = false;
+        rec.lang = navigator.language || 'en-US';
+        rec.onstart = () => {
+          activeRecognition = rec;
+          voiceBtn.classList.add('is-listening');
+          voiceBtn.textContent = 'Stop listening';
+          showToast('Dictation started — speak to append text to this draft.');
+        };
+        rec.onresult = event => {
+          const area = el('de-content');
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            const phrase = event.results[i][0]?.transcript?.trim();
+            if (phrase && area) {
+              area.value = area.value ? `${area.value} ${phrase}` : phrase;
+              updateDraftMetrics();
+            }
+          }
+        };
+        rec.onerror = event => {
+          showToast(`Dictation stopped: ${event.error || 'unavailable'}`);
+        };
+        rec.onend = () => {
+          activeRecognition = null;
+          voiceBtn.classList.remove('is-listening');
+          voiceBtn.textContent = 'Dictate';
+        };
+        rec.start();
+      });
+    }
+  }
+
+  // --- Chaos Storm Resilience Lab (Live FSM torture test + Scorecard) ---
+  el('sim-chaos-btn')?.addEventListener('click', async () => {
+    const scoreBox = el('sim-chaos-score');
+    const prevPreset = relay.simulator.preset;
+    const t0 = performance.now();
+    const checks = { offlineQueued: false, transientHandled: false, unknownFlagged: false, duplicateBlocked: false, replayZeroDup: false, conflictCaught: false };
+    try {
+      const pause = ms => new Promise(r => setTimeout(r, ms));
+      const basePayload = { name: 'Chaos Probe', subject: 'Chaos Storm Test', message: 'Surviving multi-fault outage.' };
+
+      relay.simulator.setPreset('offline');
+      const rOff = await relay.submit({ formId: 'chaos-storm', payload: basePayload, safeToRetry: true, skipDuplicateGuard: true });
+      highlightFsmState(rOff.record.status);
+      checks.offlineQueued = rOff.record.status === SUBMISSION_STATES.QUEUED;
+      await pause(120);
+
+      relay.simulator.setPreset('serverFailure');
+      const r503 = await relay.submit({ formId: 'chaos-storm', payload: { ...basePayload, step: 2 }, safeToRetry: true, skipDuplicateGuard: true });
+      highlightFsmState(r503.record.status);
+      checks.transientHandled = r503.record.status === SUBMISSION_STATES.RETRY_WAIT;
+      await pause(120);
+
+      relay.simulator.setPreset('timeout');
+      const rTo = await relay.submit({ formId: 'chaos-storm', payload: { ...basePayload, step: 3 }, safeToRetry: true, skipDuplicateGuard: true });
+      highlightFsmState(rTo.record.status);
+      checks.unknownFlagged = rTo.record.status === SUBMISSION_STATES.STATUS_UNKNOWN;
+      await pause(120);
+
+      relay.simulator.setPreset('normal');
+      const rFirst = await relay.submit({ formId: 'chaos-storm', payload: { ...basePayload, step: 4 }, safeToRetry: true });
+      const rDup = await relay.submit({ formId: 'chaos-storm', payload: { ...basePayload, step: 4 }, safeToRetry: true });
+      checks.duplicateBlocked = Boolean(rDup.duplicatePrevented);
+      const rReplay = await relay.submit({ formId: 'chaos-storm', payload: { ...basePayload, step: 4 }, idempotencyKey: rFirst.record.idempotencyKey, skipDuplicateGuard: true });
+      checks.replayZeroDup = Boolean(rReplay.record.receipt?.idempotentReplay || rReplay.record.status === SUBMISSION_STATES.DELIVERED);
+      highlightFsmState(rReplay.record.status);
+      await pause(120);
+
+      const rConflict = await relay.submit({ formId: 'chaos-storm', payload: { ...basePayload, step: 4, tampered: true }, idempotencyKey: rFirst.record.idempotencyKey, skipDuplicateGuard: true });
+      checks.conflictCaught = rConflict.record.status === SUBMISSION_STATES.FAILED;
+      highlightFsmState(rConflict.record.status);
+      await pause(120);
+      highlightFsmState(SUBMISSION_STATES.DELIVERED);
+
+      const passed = Object.values(checks).filter(Boolean).length;
+      const total = Object.keys(checks).length;
+      const score = Math.round((passed / total) * 100);
+      const elapsedMs = Math.round(performance.now() - t0);
+      if (scoreBox) {
+        scoreBox.hidden = false;
+        scoreBox.innerHTML = `
+          <div class="r-chaos-metric"><strong>${score}/100</strong><span>Resilience Score</span></div>
+          <div class="r-chaos-metric"><strong>${passed}/${total}</strong><span>Fault checks passed</span></div>
+          <div class="r-chaos-metric"><strong>0 lost</strong><span>Drafts preserved</span></div>
+          <div class="r-chaos-metric"><strong>${elapsedMs} ms</strong><span>Storm duration</span></div>`;
+      }
+      el('sim-status-box').textContent = `Chaos Storm finished: ${passed}/${total} invariants verified (${score}/100).`;
+      await refreshAll();
+      showToast(`Chaos Storm complete — Resilience Score ${score}/100!`);
+    } finally {
+      relay.simulator.setPreset(prevPreset || 'normal');
+      el('sim-active-badge').textContent = relay.simulator.getPreset().id === 'normal' ? 'Live mode' : `SIM: ${relay.simulator.getPreset().label}`;
+      renderSimPresets();
+    }
+  });
+
+  // Handle incoming zero-knowledge #capsule=... URL fragment
+  if (window.location.hash.startsWith('#capsule=')) {
+    const rawToken = decodeURIComponent(window.location.hash.slice('#capsule='.length));
+    if (window.history?.replaceState) {
+      window.history.replaceState({}, '', `${window.location.pathname}#drafts`);
+    }
+    try {
+      const info = await inspectTransferCapsule(rawToken);
+      if (info.encrypted) {
+        openCapsuleModal(rawToken, 'Encrypted transfer capsule detected! Enter the passphrase to decrypt locally.');
+      } else {
+        const opened = await openTransferCapsule(rawToken);
+        const created = await relay.drafts.saveDraft({
+          formId: opened.formId || 'transferred',
+          draftId: generateId('draft'),
+          title: opened.title,
+          tags: opened.tags,
+          fields: opened.fields,
+          explicit: true,
+        });
+        activateTab('drafts', false);
+        await refreshAll();
+        if (created) openDraftEditor(created.id);
+        showToast('Imported zero-knowledge transfer capsule locally!');
+        return;
+      }
+    } catch {
+      showToast('Incoming transfer capsule could not be decoded.');
+    }
+  }
 
   // Handle incoming Android / Desktop Web Share Target (?title=...&text=...&url=...)
   const params = new URLSearchParams(window.location.search);

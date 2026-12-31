@@ -293,38 +293,85 @@ export class DraftManager {
       .join('\n');
     const oldLines = toText(target.fields).split('\n');
     const newLines = toText(existing.fields).split('\n');
-    const oldCounts = new Map();
-    const newCounts = new Map();
-    for (const l of oldLines) oldCounts.set(l, (oldCounts.get(l) || 0) + 1);
-    for (const l of newLines) newCounts.set(l, (newCounts.get(l) || 0) + 1);
 
     const lines = [];
     let added = 0;
     let removed = 0;
     let unchanged = 0;
-    const oldRemaining = new Map(oldCounts);
-    for (const l of oldLines) {
-      if ((newCounts.get(l) || 0) > 0) {
-        newCounts.set(l, newCounts.get(l) - 1);
-        oldRemaining.set(l, oldRemaining.get(l) - 1);
-      } else {
-        lines.push({ type: 'removed', text: l });
-        removed++;
+
+    // Exact LCS diff for normal drafts (<= 400 lines per side); O(n) multiset diff for huge drafts.
+    if (oldLines.length <= 400 && newLines.length <= 400) {
+      const m = oldLines.length;
+      const n = newLines.length;
+      const stride = n + 1;
+      const dp = new Uint16Array((m + 1) * stride);
+      for (let i = m - 1; i >= 0; i--) {
+        const row = i * stride;
+        const nextRow = (i + 1) * stride;
+        const a = oldLines[i];
+        for (let j = n - 1; j >= 0; j--) {
+          dp[row + j] = a === newLines[j]
+            ? dp[nextRow + j + 1] + 1
+            : Math.max(dp[nextRow + j], dp[row + j + 1]);
+        }
+      }
+      let i = 0;
+      let j = 0;
+      while (i < m && j < n) {
+        if (oldLines[i] === newLines[j]) {
+          lines.push({ type: 'same', text: oldLines[i] });
+          unchanged++;
+          i++;
+          j++;
+        } else if (dp[(i + 1) * stride + j] >= dp[i * stride + (j + 1)]) {
+          lines.push({ type: 'removed', text: oldLines[i] });
+          removed++;
+          i++;
+        } else {
+          lines.push({ type: 'added', text: newLines[j] });
+          added++;
+          j++;
+        }
+      }
+      while (i < m) { lines.push({ type: 'removed', text: oldLines[i++] }); removed++; }
+      while (j < n) { lines.push({ type: 'added', text: newLines[j++] }); added++; }
+    } else {
+      // O(n + m) exact multiset diff (avoids quadratic filter scans on large drafts).
+      const oldCounts = new Map();
+      const newCounts = new Map();
+      for (const l of oldLines) oldCounts.set(l, (oldCounts.get(l) || 0) + 1);
+      for (const l of newLines) newCounts.set(l, (newCounts.get(l) || 0) + 1);
+
+      const commonBudget = new Map();
+      for (const [l, count] of oldCounts.entries()) {
+        const matched = Math.min(count, newCounts.get(l) || 0);
+        if (matched > 0) commonBudget.set(l, matched);
+      }
+
+      const oldCommonLeft = new Map(commonBudget);
+      for (const l of oldLines) {
+        const left = oldCommonLeft.get(l) || 0;
+        if (left > 0) {
+          oldCommonLeft.set(l, left - 1);
+        } else {
+          lines.push({ type: 'removed', text: l });
+          removed++;
+        }
+      }
+      const newCommonLeft = new Map(commonBudget);
+      for (const l of newLines) {
+        const left = newCommonLeft.get(l) || 0;
+        if (left > 0) {
+          newCommonLeft.set(l, left - 1);
+          lines.push({ type: 'same', text: l });
+          unchanged++;
+        } else {
+          lines.push({ type: 'added', text: l });
+          added++;
+        }
       }
     }
-    const matchedSeen = new Map();
-    for (const l of newLines) {
-      const allowedMatches = Math.min(oldCounts.get(l) || 0, newLines.filter(x => x === l).length) - (oldRemaining.get(l) || 0);
-      const seen = matchedSeen.get(l) || 0;
-      if (seen < (oldCounts.get(l) || 0) && seen < allowedMatches) {
-        matchedSeen.set(l, seen + 1);
-        lines.push({ type: 'same', text: l });
-        unchanged++;
-      } else {
-        lines.push({ type: 'added', text: l });
-        added++;
-      }
-    }
+
     return {
       versionIndex,
       versionAt: target.at || null,
@@ -373,17 +420,26 @@ export class DraftManager {
   async pruneExpired(now = Date.now()) {
     const retentionMs = Math.max(1, Number(this.options.retentionDays) || 30) * 86400000;
     const all = await this.getDrafts();
-    let removed = 0;
-    for (let i = 0; i < all.length; i++) {
-      const draft = all[i];
+    const toDelete = [];
+    let nonPinnedCount = 0;
+    for (const draft of all) {
+      // Never auto-prune explicitly pinned drafts.
+      if (draft.pinned) continue;
+      nonPinnedCount++;
       const age = now - Date.parse(draft.updatedAt || draft.createdAt || 0);
-      if (age > retentionMs || i >= this.options.maxDrafts) {
-        await this.storage.delete(STORES.drafts, draft.id);
-        removed++;
+      if (age > retentionMs || nonPinnedCount > this.options.maxDrafts) {
+        toDelete.push(draft.id);
       }
     }
-    if (removed > 0) this._emit({ type: 'pruned', removed });
-    return removed;
+    if (toDelete.length > 0) {
+      if (typeof this.storage.deleteMany === 'function') {
+        await this.storage.deleteMany(STORES.drafts, toDelete);
+      } else {
+        for (const id of toDelete) await this.storage.delete(STORES.drafts, id);
+      }
+      this._emit({ type: 'pruned', removed: toDelete.length });
+    }
+    return toDelete.length;
   }
 
   restoreIntoForm(formElement, draft) {
