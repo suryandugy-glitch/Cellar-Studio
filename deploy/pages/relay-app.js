@@ -935,6 +935,29 @@ async function init() {
   });
   relay.background.onChange(() => renderBackgroundStatus());
 
+  // Jump straight to requested tab when tapping an Android/PC Background Sync notification
+  if (typeof navigator.serviceWorker?.addEventListener === 'function') {
+    navigator.serviceWorker.addEventListener('message', event => {
+      if (event.data?.type === 'RELAY_OPEN_TAB' && event.data?.tab) {
+        activateTab(String(event.data.tab));
+      }
+    });
+  }
+  // Live-refresh queue & recovery counts when Service Worker Background Sync completes
+  if (typeof BroadcastChannel === 'function') {
+    try {
+      const swSyncCh = new BroadcastChannel('cellar-relay-sync');
+      swSyncCh.onmessage = event => {
+        if (event.data?.type === 'queue-updated') {
+          scheduleRefresh(['queue', 'recovery', 'ai']);
+          if (event.data.delivered > 0) {
+            showToast(`Background Sync delivered ${event.data.delivered} queued item${event.data.delivered === 1 ? '' : 's'}.`);
+          }
+        }
+      };
+    } catch { /* ignore */ }
+  }
+
   // Honor Cookie & Privacy Center healthProbes setting
   const applyPrivacyPrefs = prefs => {
     const allowProbes = prefs?.healthProbes !== false;
@@ -2291,15 +2314,30 @@ async function init() {
 
   // Handle incoming Android / Desktop Web Share Target (?title=...&text=...&url=...)
   const params = new URLSearchParams(window.location.search);
-  const sharedTitle = params.get('title') || '';
-  const sharedText = params.get('text') || '';
-  const sharedUrl = params.get('url') || '';
+  const sharedTitle = (params.get('title') || '').trim();
+  const sharedText = (params.get('text') || '').trim();
+  const sharedUrl = (params.get('url') || '').trim();
   if (sharedTitle || sharedText || sharedUrl) {
+    let derivedTitle = sharedTitle;
+    if (!derivedTitle && sharedUrl) {
+      try {
+        const parsedUrl = new URL(sharedUrl);
+        if (parsedUrl.protocol === 'http:' || parsedUrl.protocol === 'https:') {
+          derivedTitle = `Shared from ${parsedUrl.hostname}`;
+        }
+      } catch { /* fall through */ }
+    }
+    if (!derivedTitle && sharedText) {
+      derivedTitle = sharedText.slice(0, 60).trim() + (sharedText.length > 60 ? '…' : '');
+    }
     const combinedBody = [sharedText, sharedUrl].filter(Boolean).join('\n\n');
-    const created = await relay.drafts.createNewDraft({
+    const created = await relay.drafts.saveDraft({
       formId: 'shared-inbox',
-      title: sharedTitle || 'Shared Draft',
+      draftId: generateId('draft'),
+      title: derivedTitle || 'Shared Draft',
+      tags: ['shared'],
       fields: { body: combinedBody },
+      explicit: true,
     });
     if (window.history?.replaceState) {
       window.history.replaceState({}, '', `${window.location.pathname}#drafts`);

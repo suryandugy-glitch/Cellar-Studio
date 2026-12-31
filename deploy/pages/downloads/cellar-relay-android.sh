@@ -20,14 +20,20 @@ fi
 cd "$DIR"
 case "$ACTION" in
   start)
+    if command -v termux-wake-lock >/dev/null 2>&1; then
+      termux-wake-lock || true
+    fi
     node scripts/relay-bg.mjs start --port "$PORT"
     echo ""
     echo "Cellar Relay is running in the background!"
     echo "Open in Chrome/Brave on Android: http://127.0.0.1:$PORT/relay-app.html"
-    echo "Tip: Use Chrome menu -> Install app for standalone icon + Share Target."
+    echo "Tip: Use Chrome menu -> Install app for standalone icon + offline Share Target."
     ;;
   stop)
     node scripts/relay-bg.mjs stop
+    if command -v termux-wake-unlock >/dev/null 2>&1; then
+      termux-wake-unlock || true
+    fi
     ;;
   status)
     node scripts/relay-bg.mjs status
@@ -35,8 +41,14 @@ case "$ACTION" in
   logs)
     node scripts/relay-bg.mjs logs
     ;;
+  update)
+    git pull --ff-only
+    ;;
+  test)
+    npm test
+    ;;
   *)
-    echo "Usage: sh cellar-relay-android.sh [start|stop|status|logs]"
+    echo "Usage: sh cellar-relay-android.sh [start|stop|status|logs|update|test]"
     exit 1
     ;;
 esac
