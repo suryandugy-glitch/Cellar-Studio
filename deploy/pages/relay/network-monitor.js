@@ -30,6 +30,7 @@ export const DEFAULT_MONITOR_OPTIONS = Object.freeze({
   slowLatencyMs: 900,
   maxHistory: 30,
   enableBackgroundProbes: true,
+  keepAliveInBackground: false,
 });
 
 export class NetworkMonitor {
@@ -154,8 +155,11 @@ export class NetworkMonitor {
   _scheduleNextProbe() {
     if (this.timerId) clearTimeout(this.timerId);
     if (!this.started || !this.options.enableBackgroundProbes) return;
-    if (globalThis.document?.visibilityState === 'hidden') return;
-    const base = this.badNetworkMode ? this.options.badNetworkProbeIntervalMs : this.options.probeIntervalMs;
+    const isHidden = globalThis.document?.visibilityState === 'hidden';
+    if (isHidden && !this.options.keepAliveInBackground) return;
+    const base = (this.badNetworkMode || isHidden)
+      ? this.options.badNetworkProbeIntervalMs
+      : this.options.probeIntervalMs;
     const interval = this.state === NETWORK_STATES.OFFLINE || this.state === NETWORK_STATES.RECONNECTING
       ? Math.min(base, 12000)
       : base;
@@ -165,8 +169,11 @@ export class NetworkMonitor {
   }
 
   _handleVisibility() {
-    if (globalThis.document?.visibilityState === 'visible' && this.started) {
+    if (!this.started) return;
+    if (globalThis.document?.visibilityState === 'visible') {
       this.probe('visibility').finally(() => this._scheduleNextProbe());
+    } else if (this.options.keepAliveInBackground) {
+      this._scheduleNextProbe();
     } else if (this.timerId) {
       clearTimeout(this.timerId);
       this.timerId = null;

@@ -5,10 +5,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#090d16">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Relay">
   <meta name="description"
     content="Cellar Relay web application: automatic draft recovery, snapshots, network health monitor, offline queue, Recovery Center, Network Simulator, and Developer SDK.">
   <title>App — Cellar Relay</title>
   <link rel="icon" href="./relay-icon.svg" type="image/svg+xml">
+  <link rel="icon" href="./relay-icon-192.png" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" href="./relay-icon-192.png">
   <link rel="manifest" href="./relay-manifest.webmanifest">
   <link rel="stylesheet" href="./relay.css">
   <script src="./relay-theme.js"></script>
@@ -152,6 +158,11 @@
               <strong>Enable Bad-Network Mode</strong>
               <input id="ov-bad-net-toggle" type="checkbox">
             </label>
+            <div class="relay-actions" style="margin-top:12px">
+              <button type="button" class="relay-btn relay-btn-sm relay-btn-primary" id="ov-install-btn">Install / Download</button>
+              <a class="relay-btn relay-btn-sm" href="./downloads/cellar-relay-pc-bundle.zip" download>PC Bundle (.zip)</a>
+              <a class="relay-btn relay-btn-sm" href="./downloads/cellar-relay-android-twa-kit.zip" download>Android Kit (.zip)</a>
+            </div>
           </article>
         </div>
 
@@ -422,6 +433,20 @@
               </div>
               <input id="set-auto-flush" type="checkbox" checked>
             </label>
+            <label class="relay-toggle-row" for="set-background-mode" style="margin-bottom:12px">
+              <div><strong>Run in background (Background Sync &amp; low-power probes)</strong>
+                <div class="r-small r-muted">Registers Service Worker Background Sync / Periodic Sync and keeps
+                  low-frequency health monitoring active when hidden.</div>
+              </div>
+              <input id="set-background-mode" type="checkbox">
+            </label>
+            <label class="relay-toggle-row" for="set-bg-notifications" style="margin-bottom:14px">
+              <div><strong>Background delivery notifications (opt-in)</strong>
+                <div class="r-small r-muted">Shows a minimal count-only notification when background sync delivers
+                  queued items. Never shows draft text.</div>
+              </div>
+              <input id="set-bg-notifications" type="checkbox">
+            </label>
             <div class="relay-field-row">
               <div class="relay-field"><label for="set-debounce">Auto-save debounce (ms)</label><input id="set-debounce"
                   type="number" min="100" max="5000" step="50"></div>
@@ -435,6 +460,24 @@
             <div class="relay-actions"><button type="submit" class="relay-btn relay-btn-primary">Save settings</button>
             </div>
           </form>
+        </article>
+        <article class="relay-card relay-card-accent" id="settings-downloads">
+          <div class="relay-card-head">
+            <div><span class="relay-kicker">Android · PC · Background Daemon</span>
+              <h3>Download, Install &amp; Background Status</h3>
+            </div><span class="relay-badge" id="bg-status-badge">Checking…</span>
+          </div>
+          <p class="r-small r-muted" id="bg-capabilities-text" style="margin:0 0 12px">Inspecting browser Background Sync and install support…</p>
+          <div class="relay-actions" style="margin-bottom:12px">
+            <button type="button" class="relay-btn relay-btn-primary" id="set-install-btn">Install App (Android / PC)</button>
+            <button type="button" class="relay-btn" id="set-bg-sync-now">Sync in background now</button>
+          </div>
+          <div class="relay-actions">
+            <a class="relay-btn relay-btn-sm" href="./downloads/cellar-relay-pc-bundle.zip" download>PC Background Bundle (.zip)</a>
+            <a class="relay-btn relay-btn-sm" href="./downloads/cellar-relay-android-twa-kit.zip" download>Android APK Builder Kit (.zip)</a>
+            <a class="relay-btn relay-btn-sm" href="./downloads/cellar-relay-android.sh" download>Android Termux Script (.sh)</a>
+          </div>
+          <p class="r-small r-muted" style="margin:10px 0 0">PC daemon runs silently in the background via <code>Start-Background-Hidden.vbs</code> (Windows) or <code>node scripts/relay-bg.mjs start</code> (Windows/macOS/Linux/Termux). Optional Windows Startup autostart needs zero admin rights.</p>
         </article>
         <article class="relay-card">
           <div class="relay-card-head">

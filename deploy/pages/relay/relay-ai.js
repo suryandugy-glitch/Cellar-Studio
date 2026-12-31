@@ -144,6 +144,28 @@ export function extractActionItems(text, maxItems = 6) {
 }
 
 /**
+ * Linear-time Luhn checksum validator for candidate payment card numbers.
+ */
+function passesLuhn(raw) {
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length < 13 || digits.length > 19) return false;
+  let sum = 0;
+  let doubleDigit = false;
+  for (let i = digits.length - 1; i >= 0; i--) {
+    let n = digits.charCodeAt(i) - 48;
+    if (doubleDigit) {
+      n *= 2;
+      if (n > 9) n -= 9;
+    }
+    sum += n;
+    doubleDigit = !doubleDigit;
+  }
+  return sum % 10 === 0;
+}
+
+const CARD_CANDIDATE_REGEX = /\b\d(?:[ -]?\d){12,18}\b/g;
+
+/**
  * Local secret & PII leak detector.
  * Returns ONLY category labels & counts — NEVER the matched secret value!
  */
@@ -153,7 +175,7 @@ export function scanSensitiveLeaks(text) {
     { kind: 'api-key', label: 'Possible API key (sk-/ghp_/AIza/AKIA)', regex: /\b(sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{20,}|AKIA[0-9A-Z]{16})\b/g },
     { kind: 'private-key', label: 'Possible private key block', regex: /-----BEGIN [A-Z ]*PRIVATE KEY-----/g },
     { kind: 'bearer-token', label: 'Possible Bearer / JWT token', regex: /\bBearer\s+[A-Za-z0-9._-]{16,}\b|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g },
-    { kind: 'card-number', label: 'Possible payment card number (13–19 digits)', regex: /\b(?:\d[ -]*?){13,19}\b/g },
+    { kind: 'card-number', label: 'Possible payment card number (Luhn-valid 13–19 digits)', regex: CARD_CANDIDATE_REGEX, validate: passesLuhn },
     { kind: 'password-inline', label: 'Possible inline password/secret assignment', regex: /\b(password|passwd|pwd|secret|api_key)\s*[:=]\s*\S{4,}/gi },
     { kind: 'email', label: 'Email address detected', regex: /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g },
     { kind: 'phone', label: 'Possible phone number detected', regex: /(?:\+?\d{1,3}[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/g },
@@ -161,7 +183,8 @@ export function scanSensitiveLeaks(text) {
 
   const findings = [];
   for (const check of checks) {
-    const matches = value.match(check.regex);
+    const rawMatches = value.match(check.regex);
+    const matches = check.validate && rawMatches ? rawMatches.filter(check.validate) : rawMatches;
     if (matches?.length) {
       findings.push({
         kind: check.kind,
@@ -359,11 +382,12 @@ export function redactSensitiveText(text) {
     { kind: 'private-key', regex: /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g },
     { kind: 'api-key', regex: /\b(?:sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{20,}|AKIA[0-9A-Z]{16})\b/g },
     { kind: 'bearer-token', regex: /\bBearer\s+[A-Za-z0-9._-]{16,}\b|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g },
-    { kind: 'card-number', regex: /\b(?:\d[ -]*?){13,19}\b/g },
+    { kind: 'card-number', regex: CARD_CANDIDATE_REGEX, validate: passesLuhn },
     { kind: 'password-inline', regex: /\b((?:password|passwd|pwd|secret|api_key)\s*[:=]\s*)\S{4,}/gi, keepPrefix: true },
   ];
   for (const rule of rules) {
     out = out.replace(rule.regex, (...args) => {
+      if (rule.validate && !rule.validate(args[0])) return args[0];
       redactions++;
       return rule.keepPrefix ? `${args[1]}[REDACTED:${rule.kind}]` : `[REDACTED:${rule.kind}]`;
     });

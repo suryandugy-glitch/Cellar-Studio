@@ -132,6 +132,19 @@ export interface RelaySettings {
   retentionDays: number;
   probeIntervalMs: number;
   autoFlushOnReconnect: boolean;
+  backgroundMode: boolean;
+  backgroundNotifications: boolean;
+}
+
+export interface BackgroundStatus {
+  serviceWorker: boolean;
+  backgroundSync: boolean;
+  periodicSync: boolean;
+  notificationPermission: string;
+  canInstall: boolean;
+  isInstalled: boolean;
+  backgroundMode: boolean;
+  backgroundNotifications: boolean;
 }
 
 export interface RelayConfig {
@@ -176,6 +189,9 @@ export declare class CellarRelay {
   init(): Promise<this>;
   updateSettings(partial: Partial<RelaySettings>): Promise<RelaySettings>;
   setBadNetworkMode(enabled: boolean): Promise<RelaySettings>;
+  setBackgroundMode(enabled: boolean, options?: { notifications?: boolean }): Promise<{ settings: RelaySettings; periodicSync: { registered: boolean; reason?: string } }>;
+  getBackgroundStatus(): BackgroundStatus;
+  triggerBackgroundSync(): Promise<{ handledBySw: boolean; registered: boolean; attempted: number; delivered: number }>;
   enableDraftRecovery(
     formIdOrElement: string | HTMLFormElement,
     options?: {

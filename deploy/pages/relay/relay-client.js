@@ -22,8 +22,10 @@ import { QueueManager } from './queue-manager.js';
 import { RecoveryManager } from './recovery-manager.js';
 import { NetworkSimulator } from './network-simulator.js';
 import { RetryEngine } from './retry-engine.js';
+import { BackgroundManager } from './background-manager.js';
 
 export { SUBMISSION_STATES, STATE_META, canTransition } from './relay-state-machine.js';
+export { BackgroundManager, SYNC_TAG, PERIODIC_SYNC_TAG } from './background-manager.js';
 export { NETWORK_STATES, NETWORK_LABELS } from './network-monitor.js';
 export { SIMULATION_PRESETS } from './network-simulator.js';
 export { classifyField, isEligibleField, sanitizePayloadForLog } from './sensitive-fields.js';
@@ -56,6 +58,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   retentionDays: 30,
   probeIntervalMs: 30000,
   autoFlushOnReconnect: true,
+  backgroundMode: false,
+  backgroundNotifications: false,
 });
 
 export class CellarRelay {
@@ -91,8 +95,10 @@ export class CellarRelay {
     });
     this.recovery = new RecoveryManager(this.drafts, this.queue);
     this.simulator = new NetworkSimulator({ networkMonitor: this.network });
+    this.background = new BackgroundManager();
     this._readyPromise = null;
     this._unsubReconnect = null;
+    this._unsubQueueSync = null;
   }
 
   async init() {
@@ -112,6 +118,14 @@ export class CellarRelay {
           this.queue.flushQueue({ onlySafe: true }).catch(() => {});
         }
       });
+      this._unsubQueueSync = this.queue.onChange(event => {
+        if (event.type === 'enqueued' || event.type === 'queued-offline' || event.type === 'retry-scheduled') {
+          this.background.registerOneOffSync().catch(() => {});
+        }
+      });
+      if (this.settings.backgroundMode) {
+        this.background.registerPeriodicSync().catch(() => {});
+      }
       this.network.start({ immediateProbe: true });
       return this;
     })();
@@ -126,6 +140,7 @@ export class CellarRelay {
     });
     this.network.setBadNetworkMode(this.settings.badNetworkMode);
     this.network.options.probeIntervalMs = this.settings.probeIntervalMs;
+    this.network.options.keepAliveInBackground = Boolean(this.settings.backgroundMode);
     this.retryEngine.updateConfig({
       maxRetries: this.settings.maxRetries,
       timeoutMs: this.settings.timeoutMs,
@@ -153,6 +168,45 @@ export class CellarRelay {
 
   async setBadNetworkMode(enabled) {
     return this.updateSettings({ badNetworkMode: Boolean(enabled) });
+  }
+
+  async setBackgroundMode(enabled, options = {}) {
+    const flag = Boolean(enabled);
+    const updated = await this.updateSettings({
+      backgroundMode: flag,
+      ...(options.notifications !== undefined ? { backgroundNotifications: Boolean(options.notifications) } : {}),
+    });
+    let periodicSync = { registered: false, reason: 'disabled' };
+    if (flag) {
+      await this.background.registerOneOffSync();
+      periodicSync = await this.background.registerPeriodicSync();
+      this.network._scheduleNextProbe();
+    } else {
+      await this.background.unregisterPeriodicSync();
+    }
+    return { settings: updated, periodicSync };
+  }
+
+  getBackgroundStatus() {
+    return {
+      ...this.background.getCapabilities(),
+      backgroundMode: Boolean(this.settings.backgroundMode),
+      backgroundNotifications: Boolean(this.settings.backgroundNotifications),
+    };
+  }
+
+  async triggerBackgroundSync() {
+    await this.init();
+    const registered = await this.background.registerOneOffSync();
+    const swResult = await this.background.triggerBackgroundFlush();
+    if (swResult.handledBySw) return { ...swResult, registered };
+    const flushed = await this.queue.flushQueue({ onlySafe: true });
+    return {
+      handledBySw: false,
+      registered,
+      attempted: flushed.length,
+      delivered: flushed.filter(r => r?.status === 'DELIVERED').length,
+    };
   }
 
   enableDraftRecovery(formIdOrElement, options = {}) {
@@ -425,6 +479,8 @@ export class CellarRelay {
 
   destroy() {
     if (this._unsubReconnect) this._unsubReconnect();
+    if (this._unsubQueueSync) this._unsubQueueSync();
+    this.background.destroy();
     this.network.stop();
     this.drafts.destroy();
     this.queue.destroy();

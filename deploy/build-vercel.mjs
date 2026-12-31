@@ -40,6 +40,7 @@ const demo = (await readFile(new URL(web + '/index.html', root), 'utf8'))
 await rm(output, { recursive: true, force: true });
 await mkdir(new URL('samples/', output), { recursive: true });
 await mkdir(new URL('relay/', output), { recursive: true });
+await mkdir(new URL('downloads/', output), { recursive: true });
 await writeFile(new URL('index.html', output), restrictConnections(studio));
 await writeFile(new URL('studio.html', output), restrictConnections(studio));
 await writeFile(new URL('guard.html', output), restrictConnections(landing));
@@ -69,8 +70,9 @@ const assets = [
   ...['studio-motion.css'].map(name => ({ source: site + '/' + name, name })),
   ...['site-assistant.css', 'site-assistant.js', 'assistant-search.js', 'studio-maximal.css', 'guard-demo.css', 'guard-demo.js', 'guard-app.css', 'guard-app.js', 'guard-worker.js', 'guard-engine.js', 'guard-contract-review.js', 'guard-breakage-lab.js', 'theme-system.css', 'theme-system.js', 'theme-studio.css', 'theme-studio.js', 'studio-footer.css', 'cookie-consent.css', 'cookie-consent.js', 'landing.css', 'product-theme.css', 'product-shell.js', 'detail-shell.css', 'detail-shell.js', 'explore-base.css', 'minimal-brutal.css', 'neo-bento.css', 'studio-vision.css', 'company-pages.css', 'company-pages.js', 'manual.css', 'enquiry-form.js', 'verification-schematic.svg', 'walkthrough.js', 'guide.js', 'trace-grid.svg', 'studio.css', 'studio-brutalist.css', 'studio.js'].map(name => ({ source: site + '/' + name, name })),
   ...['app.css', 'app.js', 'logo.svg'].map(name => ({ source: web + '/' + name, name })),
-  ...['relay.css', 'relay-theme.js', 'relay-privacy.js', 'relay-icon.svg', 'relay-manifest.webmanifest', 'relay-sw.js', 'relay-landing.js', 'relay-app.js'].map(name => ({ source: site + '/' + name, name })),
-  ...['relay-client.js', 'relay-client.d.ts', 'relay-state-machine.js', 'sensitive-fields.js', 'idempotency-manager.js', 'retry-engine.js', 'indexeddb-adapter.js', 'draft-manager.js', 'network-monitor.js', 'queue-manager.js', 'recovery-manager.js', 'network-simulator.js', 'crypto-vault.js', 'relay-ai.js'].map(name => ({ source: site + '/relay/' + name, name: 'relay/' + name })),
+  ...['relay.css', 'relay-theme.js', 'relay-privacy.js', 'relay-icon.svg', 'relay-icon-192.png', 'relay-icon-512.png', 'relay-icon-maskable-512.png', 'relay-manifest.webmanifest', 'relay-sw.js', 'relay-landing.js', 'relay-app.js'].map(name => ({ source: site + '/' + name, name })),
+  ...['relay-client.js', 'relay-client.d.ts', 'background-manager.js', 'relay-state-machine.js', 'sensitive-fields.js', 'idempotency-manager.js', 'retry-engine.js', 'indexeddb-adapter.js', 'draft-manager.js', 'network-monitor.js', 'queue-manager.js', 'recovery-manager.js', 'network-simulator.js', 'crypto-vault.js', 'relay-ai.js'].map(name => ({ source: site + '/relay/' + name, name: 'relay/' + name })),
+  ...['cellar-relay-pc-bundle.zip', 'cellar-relay-android-twa-kit.zip', 'cellar-relay-android.sh'].map(name => ({ source: site + '/downloads/' + name, name: 'downloads/' + name })),
   ...['passing.csv', 'passing.json', 'breaking.csv', 'breaking.json', 'fixed.csv', 'fixed.json']
     .map(file => ({ source: site + '/samples/' + file, name: 'samples/' + file }))
 ];

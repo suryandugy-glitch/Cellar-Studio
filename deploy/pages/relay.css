@@ -1452,6 +1452,11 @@ html[data-relay-theme="minimal"] .r-diff-bad { color: #be123c; background: rgba(
 .relay-offline-card { max-width: 580px; margin-inline: auto; display: grid; gap: 16px; }
 .relay-offline-card h1 { font-size: 2.2rem; margin: 0; letter-spacing: -0.03em; }
 
+/* Download & Install cards */
+.r-download-card { display: flex; flex-direction: column; gap: 12px; }
+.r-download-card h3 { margin: 0; }
+.r-download-actions { margin-top: auto; }
+
 /* Responsive */
 @media (max-width: 960px) {
   .r-hero, .relay-app-shell { grid-template-columns: 1fr; }

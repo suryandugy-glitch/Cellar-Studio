@@ -5,6 +5,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#090d16">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Relay">
   <meta name="description"
     content="Cellar Relay is a standalone offline-first draft recovery, network health monitoring, and safe idempotent submission toolkit.">
   <meta property="og:title" content="Cellar Relay — Type once. Submit safely.">
@@ -12,6 +16,8 @@
     content="Your work survives the connection. Local-first IndexedDB drafts, offline submission queue, and idempotent retries.">
   <title>Cellar Relay — Type once. Submit safely.</title>
   <link rel="icon" href="./relay-icon.svg" type="image/svg+xml">
+  <link rel="icon" href="./relay-icon-192.png" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" href="./relay-icon-192.png">
   <link rel="manifest" href="./relay-manifest.webmanifest">
   <link rel="stylesheet" href="./relay.css">
   <script src="./relay-theme.js"></script>
@@ -27,11 +33,12 @@
       <a class="r-brand" href="./relay.html" aria-label="Cellar Relay home">
         <img src="./relay-icon.svg" width="30" height="30" alt="">
         <span>Cellar Relay</span>
-        <span class="r-brand-tag">v3.0</span>
+        <span class="r-brand-tag">v5.0</span>
       </a>
       <nav class="r-nav" id="relay-nav" aria-label="Primary navigation">
         <a href="./relay.html" aria-current="page">Overview</a>
         <a href="./relay-app.html">App</a>
+        <a href="#downloads">Download</a>
         <a href="./relay-app.html#simulator">Simulator</a>
         <a href="./relay-app.html#sdk">SDK</a>
         <a href="https://github.com/suryandugy-glitch/Cellar-Relay">GitHub</a>
@@ -59,8 +66,8 @@
           idempotency keys.</p>
         <div class="relay-actions">
           <a class="relay-btn relay-btn-primary" href="./relay-app.html">Launch Relay App</a>
+          <a class="relay-btn" href="#downloads">Download (Android &amp; PC)</a>
           <a class="relay-btn" href="#live-demo">Try failure demo</a>
-          <a class="relay-btn" href="./relay-app.html#sdk">Developer SDK</a>
         </div>
         <div class="r-meta">
           <span>“Bad internet should not mean lost work.”</span>
@@ -289,6 +296,52 @@ await relay.submit({
               <li>Clearing browser storage or OS quota eviction can permanently remove saved drafts.</li>
               <li>A website cannot monitor other native apps, keyboards, or third-party sites.</li>
               <li>Exactly-once delivery requires cooperating server-side idempotency storage.</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="r-section r-section-alt" id="downloads" aria-labelledby="downloads-title">
+      <div class="r-wrap">
+        <div class="r-section-head">
+          <span class="relay-kicker">Install &amp; Background Mode</span>
+          <h2 id="downloads-title">Download for Android &amp; PC.</h2>
+          <p>Install Cellar Relay as a standalone app, download the local offline background runner, or run it in the background with Service Worker Background Sync.</p>
+        </div>
+        <div class="relay-grid-3">
+          <article class="relay-card relay-card-accent r-download-card">
+            <span class="relay-badge relay-badge-success">Android · Recommended</span>
+            <h3>Android App &amp; APK Kit</h3>
+            <p class="r-small r-muted">Install directly to your home screen with offline launch, 4 launcher shortcuts, Web Share Target (<strong>Share → Relay</strong>), and Background Sync. Also includes the Termux runner and TWA APK builder kit.</p>
+            <div class="relay-actions r-download-actions">
+              <button type="button" class="relay-btn relay-btn-primary" id="landing-install-android">Install Android App</button>
+              <a class="relay-btn relay-btn-sm" href="./downloads/cellar-relay-android-twa-kit.zip" download>APK Builder Kit (.zip)</a>
+              <a class="relay-btn relay-btn-sm" href="./downloads/cellar-relay-android.sh" download>Termux Script (.sh)</a>
+            </div>
+            <p class="r-small r-muted" id="landing-install-status" style="margin:0">Chrome, Edge, Brave, or Samsung Internet support one-tap install.</p>
+          </article>
+
+          <article class="relay-card relay-card-accent r-download-card">
+            <span class="relay-badge relay-badge-info">Windows · macOS · Linux</span>
+            <h3>PC App &amp; Background Bundle</h3>
+            <p class="r-small r-muted">Install as a standalone desktop window or download the zero-dependency PC bundle with a silent hidden-window background server and optional Run-on-Login shortcut (no admin rights needed).</p>
+            <div class="relay-actions r-download-actions">
+              <button type="button" class="relay-btn relay-btn-primary" id="landing-install-pc">Install Desktop App</button>
+              <a class="relay-btn relay-btn-sm" href="./downloads/cellar-relay-pc-bundle.zip" download>Download PC Bundle (.zip)</a>
+            </div>
+            <p class="r-small r-muted" style="margin:0">Includes Windows <code>.bat</code>/<code>.vbs</code> autostart &amp; macOS/Linux <code>.sh</code> daemon scripts.</p>
+          </article>
+
+          <article class="relay-card r-download-card">
+            <span class="relay-badge relay-badge-success">Background Engine</span>
+            <h3>Runs in the Background</h3>
+            <p class="r-small r-muted">Keeps working even after closing tabs: Service Worker Background Sync drains safe same-origin queued submissions when connectivity returns, and the local PC/Termux daemon stays running on <code>127.0.0.1:4173</code>.</p>
+            <ul class="r-small r-muted" style="padding-left:18px;margin:0;display:grid;gap:5px">
+              <li><code>sync</code> &amp; <code>periodicsync</code> queue flushing</li>
+              <li>Instant draft flush on tab switch / exit</li>
+              <li>Opt-in delivery notifications (off by default)</li>
+              <li><code>npm run bg -- start</code> daemon CLI</li>
             </ul>
           </article>
         </div>

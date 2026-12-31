@@ -114,8 +114,13 @@ el('confirm-modal')?.addEventListener('click', event => {
 
 // Tab routing (hash-synced so links like #recovery and #sdk work directly)
 const TABS = ['overview', 'drafts', 'queue', 'recovery', 'simulator', 'settings', 'sdk', 'ai'];
+let activeTab = 'overview';
+const dirtyTabs = new Set(['drafts', 'queue', 'recovery', 'simulator', 'settings', 'ai']);
+let rafRefreshId = null;
+
 function activateTab(name, updateHash = true) {
   const target = TABS.includes(name) ? name : 'overview';
+  activeTab = target;
   document.querySelectorAll('.relay-nav-tab').forEach(btn => {
     btn.setAttribute('aria-selected', String(btn.dataset.tab === target));
   });
@@ -126,11 +131,12 @@ function activateTab(name, updateHash = true) {
   if (updateHash && window.location.hash !== `#${target}`) {
     history.replaceState(null, '', `#${target}`);
   }
-  if (target === 'settings') renderStorageInfo();
-  if (target === 'drafts') renderDrafts();
-  if (target === 'queue') renderQueue();
-  if (target === 'recovery') renderRecovery();
-  if (target === 'ai') renderLatestTriage();
+  if (target === 'settings') { renderStorageInfo(); dirtyTabs.delete('settings'); }
+  if (target === 'drafts' && dirtyTabs.has('drafts')) { dirtyTabs.delete('drafts'); renderDrafts(); }
+  if (target === 'queue' && dirtyTabs.has('queue')) { dirtyTabs.delete('queue'); renderQueue(); }
+  if (target === 'recovery' && dirtyTabs.has('recovery')) { dirtyTabs.delete('recovery'); renderRecovery(); }
+  if (target === 'simulator' && dirtyTabs.has('simulator')) { dirtyTabs.delete('simulator'); renderSimLogs(); }
+  if (target === 'ai') { dirtyTabs.delete('ai'); renderLatestTriage(); }
 }
 
 document.querySelectorAll('.relay-nav-tab').forEach(btn => {
@@ -715,23 +721,73 @@ async function renderStorageInfo() {
   }
 }
 
-async function refreshAll() {
+async function refreshAll(scope = 'all') {
+  const targets = scope === 'all' ? ['drafts', 'queue', 'recovery', 'simulator', 'ai'] : (Array.isArray(scope) ? scope : [scope]);
+  targets.forEach(t => dirtyTabs.add(t));
   await refreshCounts();
-  renderDrafts();
-  renderQueue();
-  renderRecovery();
-  renderSimLogs();
+  if (activeTab === 'drafts' && dirtyTabs.has('drafts')) { dirtyTabs.delete('drafts'); await renderDrafts(); }
+  if (activeTab === 'queue' && dirtyTabs.has('queue')) { dirtyTabs.delete('queue'); await renderQueue(); }
+  if (activeTab === 'recovery' && dirtyTabs.has('recovery')) { dirtyTabs.delete('recovery'); await renderRecovery(); }
+  if (activeTab === 'simulator' && dirtyTabs.has('simulator')) { dirtyTabs.delete('simulator'); renderSimLogs(); }
+  if (activeTab === 'ai' && dirtyTabs.has('ai')) { dirtyTabs.delete('ai'); await renderLatestTriage(); }
+}
+
+function scheduleRefresh(scope = 'all') {
+  const targets = scope === 'all' ? ['drafts', 'queue', 'recovery', 'simulator', 'ai'] : (Array.isArray(scope) ? scope : [scope]);
+  targets.forEach(t => dirtyTabs.add(t));
+  if (rafRefreshId !== null) return;
+  const run = () => {
+    rafRefreshId = null;
+    refreshAll([]);
+  };
+  rafRefreshId = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(run) : setTimeout(run, 16);
 }
 
 function hydrateSettingsForm() {
   const s = relay.settings;
   el('set-bad-network').checked = Boolean(s.badNetworkMode);
   el('set-auto-flush').checked = Boolean(s.autoFlushOnReconnect);
+  if (el('set-background-mode')) el('set-background-mode').checked = Boolean(s.backgroundMode);
+  if (el('set-bg-notifications')) el('set-bg-notifications').checked = Boolean(s.backgroundNotifications);
   el('set-debounce').value = s.debounceMs;
   el('set-max-retries').value = s.maxRetries;
   el('set-timeout').value = s.timeoutMs;
   el('set-retention').value = s.retentionDays;
   applyBadNetworkUI(s.badNetworkMode);
+  renderBackgroundStatus();
+}
+
+function renderBackgroundStatus() {
+  const badge = el('bg-status-badge');
+  const text = el('bg-capabilities-text');
+  const installBtn = el('set-install-btn');
+  const status = relay.getBackgroundStatus();
+  if (badge) {
+    if (status.backgroundMode) {
+      badge.textContent = status.backgroundSync ? 'Background Active' : 'Low-Power Active';
+      badge.className = 'relay-badge relay-badge-success';
+    } else {
+      badge.textContent = status.isInstalled ? 'Installed PWA' : 'On Demand';
+      badge.className = 'relay-badge relay-badge-info';
+    }
+  }
+  if (text) {
+    const parts = [
+      `SW: ${status.serviceWorker ? 'ready' : 'unavailable'}`,
+      `Background Sync: ${status.backgroundSync ? 'supported' : 'tab-open fallback'}`,
+      `Periodic Sync: ${status.periodicSync ? 'supported' : 'not available'}`,
+      `Notifications: ${status.notificationPermission}`,
+      `Installed: ${status.isInstalled ? 'yes' : 'no'}`,
+    ];
+    text.textContent = parts.join(' · ');
+  }
+  if (installBtn) {
+    installBtn.textContent = status.isInstalled
+      ? 'App Installed'
+      : status.canInstall
+        ? 'Install App Now'
+        : 'Install / Download Help';
+  }
 }
 
 async function init() {
@@ -741,8 +797,22 @@ async function init() {
   renderSimLogs();
 
   relay.onNetworkChange(renderNetworkUI);
-  relay.onQueueChange(() => refreshAll());
-  relay.onDraftChange(() => refreshAll());
+  relay.onQueueChange(() => scheduleRefresh(['queue', 'recovery', 'ai']));
+  relay.onDraftChange(() => scheduleRefresh(['drafts', 'recovery']));
+  relay.background.onChange(() => renderBackgroundStatus());
+
+  // Honor Cookie & Privacy Center healthProbes setting
+  const applyPrivacyPrefs = prefs => {
+    const allowProbes = prefs?.healthProbes !== false;
+    relay.network.options.enableBackgroundProbes = allowProbes;
+    if (allowProbes) relay.network._scheduleNextProbe();
+    else if (relay.network.timerId) {
+      clearTimeout(relay.network.timerId);
+      relay.network.timerId = null;
+    }
+  };
+  if (window.cellarRelayPrivacy?.get) applyPrivacyPrefs(window.cellarRelayPrivacy.get());
+  window.addEventListener('relay-privacy-changed', e => applyPrivacyPrefs(e.detail));
 
   const draftBinding = relay.enableDraftRecovery('demo-form', {
     onSaved: (draft, error) => {
@@ -855,9 +925,11 @@ async function init() {
     showToast('Draft saved locally.');
     await refreshAll();
   });
+  let draftSearchTimer = null;
   el('drafts-search')?.addEventListener('input', event => {
     currentDraftQuery = event.target.value;
-    renderDrafts();
+    if (draftSearchTimer) clearTimeout(draftSearchTimer);
+    draftSearchTimer = setTimeout(() => { draftSearchTimer = null; renderDrafts(); }, 120);
   });
   el('de-diff-toggle')?.addEventListener('click', async () => {
     const id = el('de-id').value;
@@ -1225,6 +1297,8 @@ async function init() {
     { label: 'View archived drafts', hint: 'Drafts', run: () => { currentDraftArchivedOnly = true; currentDraftTag = ''; currentDraftPinnedOnly = false; activateTab('drafts'); renderDrafts(); } },
     { label: 'Open encrypted backup drawer (.relay-enc.json)', hint: 'Security', run: () => { activateTab('recovery'); if (el('rc-enc-drawer')) el('rc-enc-drawer').hidden = false; } },
     { label: 'Toggle Bad-Network Mode', hint: 'Toggle', run: () => toggleBadNet(!relay.settings.badNetworkMode) },
+    { label: 'Download / Install for Android & PC', hint: 'Install', run: () => { activateTab('settings'); el('settings-downloads')?.scrollIntoView({ behavior: 'smooth' }); } },
+    { label: 'Run background sync now', hint: 'Background', run: () => el('set-bg-sync-now')?.click() },
     { label: 'Toggle Dark / Midnight / Light / Minimal theme', hint: 'Theme', run: () => el('relay-theme-toggle')?.click() },
     { label: 'Cookie & privacy settings', hint: 'Privacy', run: () => window.cellarRelayPrivacy?.open?.() },
     { label: 'Create new standalone draft', hint: 'Draft', run: () => el('new-draft-btn')?.click() },
@@ -1258,10 +1332,12 @@ async function init() {
   el('cmd-input')?.addEventListener('input', e => renderCmdList(e.target.value));
   el('cmd-palette')?.addEventListener('click', e => { if (e.target === el('cmd-palette')) closeCmd(); });
 
-  // Recovery Center search & filter
+  // Recovery Center search & filter (debounced to avoid thrashing IndexedDB while typing)
+  let rcSearchTimer = null;
   el('rc-search').addEventListener('input', e => {
     currentSearch = e.target.value;
-    renderRecovery();
+    if (rcSearchTimer) clearTimeout(rcSearchTimer);
+    rcSearchTimer = setTimeout(() => { rcSearchTimer = null; renderRecovery(); }, 120);
   });
   document.querySelectorAll('[data-rc-filter]').forEach(chip => {
     chip.addEventListener('click', () => {
@@ -1350,18 +1426,84 @@ async function init() {
     renderSimLogs();
   });
 
+  // Flush pending draft & register Background Sync whenever switching apps or closing tab
+  const flushOnLeave = () => {
+    draftBinding.flush(false).catch(() => {});
+    relay.background.registerOneOffSync().catch(() => {});
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushOnLeave();
+  });
+  window.addEventListener('pagehide', flushOnLeave);
+
+  // Install / Download & Background Mode actions
+  const triggerInstallPrompt = async () => {
+    const res = await relay.background.promptInstall();
+    renderBackgroundStatus();
+    if (res.outcome === 'accepted') {
+      showToast('Cellar Relay installed! Launch it from your home screen or desktop.');
+    } else if (res.outcome === 'unavailable') {
+      activateTab('settings');
+      el('settings-downloads')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      showToast(res.isInstalled
+        ? 'Already running as an installed app.'
+        : 'Use browser menu → Install app, or download the PC / Android bundle in Settings.');
+    }
+  };
+  el('ov-install-btn')?.addEventListener('click', triggerInstallPrompt);
+  el('set-install-btn')?.addEventListener('click', triggerInstallPrompt);
+  el('set-background-mode')?.addEventListener('change', async e => {
+    const res = await relay.setBackgroundMode(e.target.checked);
+    renderBackgroundStatus();
+    if (e.target.checked) {
+      showToast(res.periodicSync.registered
+        ? 'Background mode enabled (Periodic + One-off Background Sync active).'
+        : 'Background mode enabled (one-off sync + low-power monitoring active).');
+    } else {
+      showToast('Background mode disabled.');
+    }
+  });
+  el('set-bg-notifications')?.addEventListener('change', async e => {
+    if (e.target.checked) {
+      const perm = await relay.background.requestNotificationPermission();
+      if (perm !== 'granted') {
+        e.target.checked = false;
+        await relay.updateSettings({ backgroundNotifications: false });
+        renderBackgroundStatus();
+        showToast('Notification permission was not granted.');
+        return;
+      }
+    }
+    await relay.updateSettings({ backgroundNotifications: e.target.checked });
+    renderBackgroundStatus();
+    showToast(e.target.checked ? 'Background notifications enabled.' : 'Background notifications disabled.');
+  });
+  el('set-bg-sync-now')?.addEventListener('click', async () => {
+    const res = await relay.triggerBackgroundSync();
+    await refreshAll();
+    showToast(res.attempted
+      ? `Background sync processed ${res.attempted} item(s), delivered ${res.delivered}.`
+      : 'No eligible safe queued items waiting for background sync.');
+  });
+
   // Settings form
   el('settings-form').addEventListener('submit', async event => {
     event.preventDefault();
+    const bgEnabled = Boolean(el('set-background-mode')?.checked);
     const updated = await relay.updateSettings({
       badNetworkMode: el('set-bad-network').checked,
       autoFlushOnReconnect: el('set-auto-flush').checked,
+      backgroundMode: bgEnabled,
+      backgroundNotifications: Boolean(el('set-bg-notifications')?.checked),
       debounceMs: Math.max(100, Number(el('set-debounce').value) || 350),
       maxRetries: Math.max(1, Math.min(12, Number(el('set-max-retries').value) || 5)),
       timeoutMs: Math.max(1500, Number(el('set-timeout').value) || 10000),
       retentionDays: Math.max(1, Number(el('set-retention').value) || 30),
     });
+    if (bgEnabled) await relay.background.registerPeriodicSync().catch(() => {});
+    else await relay.background.unregisterPeriodicSync().catch(() => {});
     applyBadNetworkUI(updated.badNetworkMode);
+    renderBackgroundStatus();
     showToast('Settings saved locally.');
   });
 

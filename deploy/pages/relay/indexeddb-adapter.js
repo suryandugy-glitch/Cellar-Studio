@@ -64,6 +64,21 @@ export class MemoryStorageAdapter {
     return record;
   }
 
+  async putMany(storeName, records) {
+    if (!Array.isArray(records) || !records.length) return [];
+    if (this.simulateQuota) {
+      throw new RelayStorageError('Local storage quota exceeded.', 'QUOTA_EXCEEDED');
+    }
+    const map = this._store(storeName);
+    for (const record of records) {
+      if (!record || record.id === undefined) {
+        throw new RelayStorageError('Record must include an id property.', 'INVALID_RECORD');
+      }
+      map.set(String(record.id), structuredClone(record));
+    }
+    return records;
+  }
+
   async get(storeName, id) {
     const value = this._store(storeName).get(String(id));
     return value === undefined ? null : structuredClone(value);
@@ -75,6 +90,16 @@ export class MemoryStorageAdapter {
 
   async delete(storeName, id) {
     this._store(storeName).delete(String(id));
+  }
+
+  async deleteMany(storeName, ids) {
+    if (!Array.isArray(ids) || !ids.length) return 0;
+    const map = this._store(storeName);
+    let removed = 0;
+    for (const id of ids) {
+      if (map.delete(String(id))) removed++;
+    }
+    return removed;
   }
 
   async clear(storeName) {
@@ -203,6 +228,17 @@ export class IndexedDBAdapter {
     return record;
   }
 
+  async putMany(storeName, records) {
+    if (!Array.isArray(records) || !records.length) return [];
+    await this._run(storeName, 'readwrite', store => {
+      for (const record of records) {
+        store.put(record);
+      }
+      return null;
+    });
+    return records;
+  }
+
   async get(storeName, id) {
     const value = await this._run(storeName, 'readonly', store => store.get(String(id)));
     return value === undefined ? null : value;
@@ -215,6 +251,17 @@ export class IndexedDBAdapter {
 
   async delete(storeName, id) {
     await this._run(storeName, 'readwrite', store => store.delete(String(id)));
+  }
+
+  async deleteMany(storeName, ids) {
+    if (!Array.isArray(ids) || !ids.length) return 0;
+    await this._run(storeName, 'readwrite', store => {
+      for (const id of ids) {
+        store.delete(String(id));
+      }
+      return null;
+    });
+    return ids.length;
   }
 
   async clear(storeName) {

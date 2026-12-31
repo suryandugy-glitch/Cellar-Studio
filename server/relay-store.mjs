@@ -42,16 +42,39 @@ export function getClientKey(req) {
 }
 
 /**
- * Lightweight sliding-window in-memory rate limiter.
- * Protects public demo endpoints from accidental retry storms.
+ * Bounded sliding-window in-memory rate limiter with amortized cleanup.
+ * Protects public endpoints from retry storms and spoofed-IP memory growth.
  */
-export function createRateLimiter({ maxRequests = 60, windowMs = 60000 } = {}) {
+export function createRateLimiter({ maxRequests = 60, windowMs = 60000, maxBuckets = 5000 } = {}) {
   const buckets = new Map();
+  let lastSweep = 0;
   return {
     check(key, now = Date.now()) {
       const cutoff = now - windowMs;
-      const existing = buckets.get(key) || [];
-      const recent = existing.filter(ts => ts > cutoff);
+      // Amortized background sweep so we don't scan all buckets on every request.
+      if (buckets.size >= maxBuckets || (now - lastSweep > windowMs && buckets.size > 256)) {
+        lastSweep = now;
+        for (const [k, list] of buckets.entries()) {
+          if (!list.length || list[list.length - 1] <= cutoff) buckets.delete(k);
+        }
+        // Hard FIFO cap if still saturated by active unique keys.
+        while (buckets.size >= maxBuckets) {
+          const oldestKey = buckets.keys().next().value;
+          if (oldestKey === undefined) break;
+          buckets.delete(oldestKey);
+        }
+      }
+
+      let recent = buckets.get(key);
+      if (recent) {
+        // Fast path: drop expired entries from front without allocating a new array when possible.
+        let dropCount = 0;
+        while (dropCount < recent.length && recent[dropCount] <= cutoff) dropCount++;
+        if (dropCount > 0) recent.splice(0, dropCount);
+      } else {
+        recent = [];
+      }
+
       if (recent.length >= maxRequests) {
         const retryAfterSec = Math.max(1, Math.ceil((recent[0] + windowMs - now) / 1000));
         buckets.set(key, recent);
@@ -59,15 +82,14 @@ export function createRateLimiter({ maxRequests = 60, windowMs = 60000 } = {}) {
       }
       recent.push(now);
       buckets.set(key, recent);
-      if (buckets.size > 5000) {
-        for (const [k, list] of buckets.entries()) {
-          if (!list.length || list[list.length - 1] <= cutoff) buckets.delete(k);
-        }
-      }
       return { allowed: true, remaining: Math.max(0, maxRequests - recent.length), retryAfterSec: 0 };
+    },
+    size() {
+      return buckets.size;
     },
     reset() {
       buckets.clear();
+      lastSweep = 0;
     },
   };
 }
@@ -89,9 +111,10 @@ const memoryRecords = new Map();
 const memoryLocks = new Set();
 
 export class MemoryRelayStore {
-  constructor({ records = memoryRecords, locks = memoryLocks } = {}) {
+  constructor({ records = memoryRecords, locks = memoryLocks, maxRecords = 10000 } = {}) {
     this.records = records;
     this.locks = locks;
+    this.maxRecords = Math.max(10, Number(maxRecords) || 10000);
     this.persistence = 'ephemeral-memory';
   }
 
@@ -129,6 +152,11 @@ export class MemoryRelayStore {
         persistence: this.persistence,
       };
       this.records.set(idempotencyKey, record);
+      while (this.records.size > this.maxRecords) {
+        const oldestKey = this.records.keys().next().value;
+        if (oldestKey === undefined) break;
+        this.records.delete(oldestKey);
+      }
       return { outcome: 'created', record: structuredClone(record) };
     } finally {
       this.locks.delete(idempotencyKey);
@@ -186,14 +214,8 @@ export class SupabaseRelayStore {
   }
 
   async reserveAndCreate({ idempotencyKey, operationId, applicationId, formId, payloadHash, payloadSummary, clientCreatedAt }) {
-    const existing = await this.getByKey(idempotencyKey);
-    if (existing) {
-      if (existing.payloadHash !== payloadHash) {
-        return { outcome: 'conflict', existing };
-      }
-      return { outcome: 'replay', existing };
-    }
-
+    // Fast path: insert directly first to avoid a redundant GET round-trip (2x lower write latency)
+    // and close the TOCTOU race window; fall back to lookup only on 409 Conflict.
     const acceptedAt = new Date().toISOString();
     const row = {
       receipt_id: `rcpt_${randomUUID()}`,

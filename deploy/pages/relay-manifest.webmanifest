@@ -2,20 +2,39 @@
   "id": "./relay-app.html",
   "name": "Cellar Relay",
   "short_name": "Relay",
-  "description": "Offline-first draft recovery, network health monitor, AES-GCM vault, on-device AI, and safe idempotent submission queue.",
+  "description": "Offline-first draft recovery, network health monitor, AES-GCM vault, on-device AI, background sync, and safe idempotent submission queue.",
   "lang": "en",
   "start_url": "./relay-app.html",
   "scope": "./",
   "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
   "orientation": "any",
   "background_color": "#090d16",
   "theme_color": "#090d16",
   "icons": [
     {
+      "src": "./relay-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./relay-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./relay-icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
       "src": "./relay-icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ],
   "shortcuts": [
@@ -24,28 +43,28 @@
       "short_name": "Drafts",
       "description": "Open saved offline drafts and templates",
       "url": "./relay-app.html#drafts",
-      "icons": [{ "src": "./relay-icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+      "icons": [{ "src": "./relay-icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
       "name": "Recovery Center",
       "short_name": "Recovery",
       "description": "Search drafts, submissions, and encrypted backups",
       "url": "./relay-app.html#recovery",
-      "icons": [{ "src": "./relay-icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+      "icons": [{ "src": "./relay-icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
       "name": "AI Assistant",
       "short_name": "AI",
       "description": "Local offline draft analyzer and failure triage",
       "url": "./relay-app.html#ai",
-      "icons": [{ "src": "./relay-icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+      "icons": [{ "src": "./relay-icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
       "name": "Network Simulator",
       "short_name": "Simulator",
       "description": "Test offline, timeout, replay, and 409 conflict flows",
       "url": "./relay-app.html#simulator",
-      "icons": [{ "src": "./relay-icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+      "icons": [{ "src": "./relay-icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ],
   "categories": ["productivity", "utilities", "developer tools"],

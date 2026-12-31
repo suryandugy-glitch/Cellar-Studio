@@ -14,6 +14,50 @@ if ('serviceWorker' in navigator) {
   });
 }
 
+// Wire Android & PC install buttons with real beforeinstallprompt support
+const installAndroidBtn = document.getElementById('landing-install-android');
+const installPcBtn = document.getElementById('landing-install-pc');
+const installStatus = document.getElementById('landing-install-status');
+
+const updateInstallButtons = () => {
+  const caps = relay.background.getCapabilities();
+  if (caps.isInstalled) {
+    if (installAndroidBtn) installAndroidBtn.textContent = 'App Installed';
+    if (installPcBtn) installPcBtn.textContent = 'App Installed';
+    if (installStatus) installStatus.textContent = 'Cellar Relay is already installed on this device.';
+  } else if (caps.canInstall) {
+    if (installStatus) installStatus.textContent = 'Ready for one-tap install on this device.';
+  }
+};
+relay.background.onChange(updateInstallButtons);
+
+const handleInstallClick = async () => {
+  const res = await relay.background.promptInstall();
+  if (res.outcome === 'accepted') {
+    if (installStatus) installStatus.textContent = 'Installed! Open Relay from your home screen or desktop.';
+  } else if (res.outcome === 'unavailable') {
+    if (installStatus) {
+      installStatus.textContent = res.isInstalled
+        ? 'Already installed in standalone mode.'
+        : 'Use browser menu → Install app / Add to Home screen, or download the offline bundle below.';
+    }
+  }
+  updateInstallButtons();
+};
+installAndroidBtn?.addEventListener('click', handleInstallClick);
+installPcBtn?.addEventListener('click', handleInstallClick);
+
+// Honor privacy center healthProbes preference
+window.addEventListener('relay-privacy-changed', event => {
+  const allowProbes = event.detail?.healthProbes !== false;
+  relay.network.options.enableBackgroundProbes = allowProbes;
+  if (allowProbes) relay.network._scheduleNextProbe();
+  else if (relay.network.timerId) {
+    clearTimeout(relay.network.timerId);
+    relay.network.timerId = null;
+  }
+});
+
 const netPill = document.getElementById('landing-net-pill');
 const netLabel = document.getElementById('landing-net-label');
 const simBadge = document.getElementById('landing-sim-badge');
