@@ -26,6 +26,8 @@ import { BackgroundManager } from './background-manager.js';
 
 export { SUBMISSION_STATES, STATE_META, canTransition } from './relay-state-machine.js';
 export { BackgroundManager, SYNC_TAG, PERIODIC_SYNC_TAG } from './background-manager.js';
+export { createTransferCapsule, inspectTransferCapsule, openTransferCapsule, buildCapsuleUrl, CAPSULE_PREFIX } from './transfer-capsule.js';
+export { encodeQrMatrix, renderQrSvg } from './qr-svg.js';
 export { NETWORK_STATES, NETWORK_LABELS } from './network-monitor.js';
 export { SIMULATION_PRESETS } from './network-simulator.js';
 export { classifyField, isEligibleField, sanitizePayloadForLog } from './sensitive-fields.js';

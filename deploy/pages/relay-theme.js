@@ -41,7 +41,13 @@
         const current = root.getAttribute('data-relay-theme') || 'dark';
         const next = THEMES[(THEMES.indexOf(current) + 1) % THEMES.length];
         try { window.localStorage.setItem(STORAGE_KEY, next); } catch { /* ignore */ }
-        apply(next);
+        const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        const bnm = root.getAttribute('data-relay-bad-network') === 'true';
+        if (!reduce && !bnm && typeof document.startViewTransition === 'function') {
+          document.startViewTransition(() => apply(next));
+        } else {
+          apply(next);
+        }
       });
     }
     const menuBtn = document.getElementById('relay-menu-toggle');

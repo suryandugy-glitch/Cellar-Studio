@@ -236,6 +236,7 @@
           </div>
           <div class="relay-actions">
             <button type="button" class="relay-btn relay-btn-sm relay-btn-primary" id="new-draft-btn">New draft</button>
+            <button type="button" class="relay-btn relay-btn-sm" id="drafts-import-capsule-btn">Open capsule</button>
             <button type="button" class="relay-btn relay-btn-sm" id="drafts-import-btn">Import JSON</button>
             <input type="file" id="drafts-import-input" accept=".json,application/json" hidden>
             <button type="button" class="relay-btn relay-btn-sm" id="drafts-export-json">Export JSON</button>
@@ -251,11 +252,47 @@
             </div>
             <div class="relay-actions"><button type="button" class="relay-btn relay-btn-sm relay-btn-primary"
                 id="de-ai-analyze">Analyze with AI</button><button type="button" class="relay-btn relay-btn-sm"
+                id="de-transfer-btn">Transfer QR</button><button type="button" class="relay-btn relay-btn-sm"
+                id="de-voice-btn" title="On-device voice dictation (if supported)">Dictate</button><button type="button" class="relay-btn relay-btn-sm"
                 id="de-redact-btn">Scrub secrets</button><button type="button" class="relay-btn relay-btn-sm"
                 id="de-tidy-btn">Tidy</button><button type="button" class="relay-btn relay-btn-sm" id="de-diff-toggle"
                 hidden>Compare snapshot</button><button type="button" class="relay-btn relay-btn-sm"
                 id="de-preview-toggle">Preview</button><button type="button" class="relay-btn relay-btn-sm"
                 id="draft-editor-close">Close</button></div>
+          </div>
+          <div class="r-capsule-drawer" id="de-capsule-drawer" hidden>
+            <div class="relay-card-head" style="margin-bottom:8px">
+              <div>
+                <span class="relay-kicker">Zero-Knowledge Phone ↔ PC</span>
+                <h3 style="margin:0">Transfer Capsule (Server-Free)</h3>
+              </div>
+              <button type="button" class="relay-btn relay-btn-sm" id="de-capsule-close">Close</button>
+            </div>
+            <p class="r-small r-muted" style="margin:0 0 10px">Packs this draft into a compressed URL fragment (<code>#capsule=...</code> — never sent to any server). Add an optional passphrase for AES-GCM-256 encryption.</p>
+            <div class="relay-toolbar" style="margin-bottom:10px">
+              <input type="password" id="de-capsule-pass" data-relay-ignore placeholder="Optional passphrase (AES-GCM-256)" autocomplete="new-password" aria-label="Capsule encryption passphrase">
+              <button type="button" class="relay-btn relay-btn-sm relay-btn-primary" id="de-capsule-generate">Generate capsule</button>
+              <button type="button" class="relay-btn relay-btn-sm" id="de-capsule-copy" disabled>Copy link</button>
+              <button type="button" class="relay-btn relay-btn-sm" id="de-capsule-download" disabled>Download .relay-capsule</button>
+            </div>
+            <div class="r-capsule-out" id="de-capsule-out" hidden>
+              <div class="r-qr-frame" id="de-capsule-qr" aria-label="QR code preview"></div>
+              <div class="r-capsule-meta">
+                <p class="r-small" id="de-capsule-stats" style="margin:0 0 6px"></p>
+                <p class="r-small r-muted" id="de-capsule-note" style="margin:0"></p>
+              </div>
+            </div>
+          </div>
+          <div class="r-timetravel" id="de-timetravel" hidden>
+            <div class="relay-card-head" style="margin-bottom:6px">
+              <strong class="r-small">Time-Travel History Scrubber</strong>
+              <span class="r-small r-muted" id="de-tt-label">Current</span>
+            </div>
+            <div class="r-tt-row">
+              <input type="range" id="de-tt-slider" min="0" max="0" value="0" step="1" aria-label="Scrub through draft snapshots">
+              <button type="button" class="relay-btn relay-btn-sm" id="de-tt-restore" disabled>Restore snapshot</button>
+            </div>
+            <pre class="r-tt-preview" id="de-tt-preview" hidden></pre>
           </div>
           <form id="draft-editor-form" novalidate>
             <input type="hidden" id="de-id">
@@ -375,6 +412,32 @@
           </div>
           <span class="relay-badge relay-badge-sim" id="sim-active-badge">Live mode</span>
         </div>
+        <article class="relay-card relay-card-accent">
+          <div class="relay-card-head">
+            <div><span class="relay-kicker">Live telemetry</span>
+              <h3>Submission State-Machine &amp; Chaos Storm</h3>
+            </div>
+            <button type="button" class="relay-btn relay-btn-sm relay-btn-primary" id="sim-chaos-btn">Run Chaos Storm</button>
+          </div>
+          <svg class="r-fsm-svg" id="sim-fsm-svg" viewBox="0 0 720 156" role="img" aria-label="Interactive Relay submission state machine diagram">
+            <path class="r-fsm-edge" d="M88 52 H138"/>
+            <path class="r-fsm-edge" d="M226 52 H276"/>
+            <path class="r-fsm-edge" d="M364 52 H446"/>
+            <path class="r-fsm-edge" d="M320 72 V112 H256"/>
+            <path class="r-fsm-edge" d="M320 72 V112 H392"/>
+            <path class="r-fsm-edge" d="M364 52 C410 52 406 122 446 122"/>
+            <path class="r-fsm-edge" d="M554 52 H600"/>
+            <g class="r-fsm-node" data-fsm-state="DRAFT"><rect x="12" y="32" width="76" height="40" rx="9"/><text x="50" y="56">DRAFT</text></g>
+            <g class="r-fsm-node" data-fsm-state="QUEUED"><rect x="138" y="32" width="88" height="40" rx="9"/><text x="182" y="56">QUEUED</text></g>
+            <g class="r-fsm-node" data-fsm-state="SENDING"><rect x="276" y="32" width="88" height="40" rx="9"/><text x="320" y="56">SENDING</text></g>
+            <g class="r-fsm-node" data-fsm-state="DELIVERED"><rect x="446" y="32" width="108" height="40" rx="9"/><text x="500" y="56">DELIVERED</text></g>
+            <g class="r-fsm-node" data-fsm-state="CANCELLED"><rect x="600" y="32" width="108" height="40" rx="9"/><text x="654" y="56">CANCELLED</text></g>
+            <g class="r-fsm-node" data-fsm-state="RETRY_WAIT"><rect x="150" y="102" width="106" height="40" rx="9"/><text x="203" y="126">RETRY_WAIT</text></g>
+            <g class="r-fsm-node" data-fsm-state="STATUS_UNKNOWN"><rect x="282" y="102" width="142" height="40" rx="9"/><text x="353" y="126">STATUS_UNKNOWN</text></g>
+            <g class="r-fsm-node" data-fsm-state="FAILED"><rect x="446" y="102" width="108" height="40" rx="9"/><text x="500" y="126">FAILED</text></g>
+          </svg>
+          <div class="r-chaos-score" id="sim-chaos-score" hidden role="status" aria-live="polite"></div>
+        </article>
         <article class="relay-card">
           <h3>Choose a simulated network condition</h3>
           <p class="r-small r-muted" style="margin:0 0 13px">Presets alter only Relay’s demo transport inside this tab —
@@ -754,6 +817,21 @@ const result = await relay.submit({
       <div class="relay-actions">
         <button type="button" class="relay-btn relay-btn-danger" id="confirm-ok">Delete permanently</button>
         <button type="button" class="relay-btn" id="confirm-cancel">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="relay-modal-backdrop" id="capsule-modal" hidden role="dialog" aria-modal="true"
+    aria-labelledby="capsule-modal-title">
+    <div class="relay-modal">
+      <h2 id="capsule-modal-title">Open Transfer Capsule</h2>
+      <p id="capsule-modal-desc" class="r-small r-muted">Paste a <code>rc1_...</code> token or <code>#capsule=...</code> link to import a draft locally (zero upload).</p>
+      <div class="relay-field"><label for="cm-token">Capsule token or link</label><textarea id="cm-token" rows="3" placeholder="rc1_z... or https://...#capsule=rc1_z..."></textarea></div>
+      <div class="relay-field"><label for="cm-pass">Passphrase (only if encrypted)</label><input id="cm-pass" type="password" data-relay-ignore autocomplete="off" placeholder="Leave blank if unencrypted"></div>
+      <p class="r-small r-muted" id="cm-status" role="status"></p>
+      <div class="relay-actions">
+        <button type="button" class="relay-btn relay-btn-primary" id="cm-unlock-btn">Import draft</button>
+        <button type="button" class="relay-btn" id="cm-cancel-btn">Cancel</button>
       </div>
     </div>
   </div>

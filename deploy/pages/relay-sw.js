@@ -7,7 +7,7 @@
  *   submissions directly from IndexedDB even when tabs are closed.
  */
 
-const CACHE_NAME = 'cellar-relay-shell-v18';
+const CACHE_NAME = 'cellar-relay-shell-v19';
 const DB_NAME = 'cellar-relay-db';
 const DB_VERSION = 1;
 const SYNC_TAG = 'cellar-relay-flush';
@@ -29,6 +29,8 @@ const APP_SHELL = [
   './relay-app.js',
   './relay/relay-client.js',
   './relay/background-manager.js',
+  './relay/transfer-capsule.js',
+  './relay/qr-svg.js',
   './relay/crypto-vault.js',
   './relay/relay-ai.js',
   './relay/relay-state-machine.js',
