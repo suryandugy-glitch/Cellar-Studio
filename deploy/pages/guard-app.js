@@ -198,7 +198,6 @@ function showReport(report, focus) {
       ...report.results.map(r => `- ${r.integration}: ${r.issueCount} finding(s)`),
       '',
       'Next steps:',
-      '- ',
     ];
     const params = new URLSearchParams({
       title: `Guard Check: ${verdict}`,
