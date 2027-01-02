@@ -160,7 +160,8 @@ function showReport(report, focus) {
   const heading = node('h2', verdict);
   heading.tabIndex = -1;
   const scope = report.rowsChecked === null ? 'Headers checked' : report.rowsChecked.toLocaleString() + ' data records checked';
-  banner.append(heading, node('p', scope + ' · ' + report.results.length + ' integrations'));
+  banner.append(heading, node('p', scope + ' · ' + report.results.length +
+    (report.results.length === 1 ? ' integration' : ' integrations')));
   results.replaceChildren(banner);
   for (const integration of report.results) {
     const panel = node('details', undefined, 'guard-result-card');
@@ -206,7 +207,8 @@ function showReport(report, focus) {
     });
     saveRelayLink.href = `./relay-app.html?${params.toString()}`;
   }
-  labStatus.textContent = 'Ready to simulate header changes against ' + report.results.length + ' integration contracts.';
+  labStatus.textContent = 'Ready to simulate header changes against ' + report.results.length +
+    (report.results.length === 1 ? ' integration contract.' : ' integration contracts.');
   clearComparison();
   if (candidateInput()) compareStatus.textContent = 'Candidate ready to compare with the checked export.';
   if (focus) heading.focus();
